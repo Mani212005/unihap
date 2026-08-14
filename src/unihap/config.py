@@ -40,7 +40,8 @@ class Settings(BaseSettings):
 
     # API Keys & Endpoints
     groq_api_key: str | None = Field(default=None, alias="GROQ_API_KEY")
-    groq_model: str = Field(default="llama-3.3-70b-versatile", alias="GROQ_MODEL")
+    groq_model: str = Field(default="llama-3.1-70b-versatile", alias="GROQ_MODEL")
+    groq_fallback_models: list[str] = Field(default=["llama-3.1-70b-versatile", "qwen-2.5-32b", "llama-3.1-8b-instant"])
 
     ollama_base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
     ollama_model: str = Field(default="gemma3:4b", alias="OLLAMA_MODEL")

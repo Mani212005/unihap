@@ -1,9 +1,9 @@
 """
 ==============================================================================
 FILE: src/unihap/ui/app.py
-MODULE: Streamlit Review Dashboard, Knowledge Graph & 10x Scale Settings
+MODULE: Streamlit Review Dashboard, Knowledge Graph, 10x Scale & Omnichannel Syndication
 PURPOSE:
-    Provides an enterprise dashboard for catalog curators, QA auditors, and engineers:
+    Enterprise dashboard for catalog curators, QA auditors, and e-commerce syndication teams:
       - Tab 1: Catalog Review Queue with KPIs, filterable table, record inspector,
         interactive clickable source pills, and active-learning human override tools.
       - Tab 2: Visual Knowledge Graph & LOV Explorer with interactive schema diagrams,
@@ -11,9 +11,11 @@ PURPOSE:
       - Tab 3: Ground-Truth Delivery Benchmark & 252-Column QC Evaluation.
       - Tab 4: System Settings & 10x Scale Engine Panel (Thresholds, Concurrency,
         1.5M/mo Benchmark, Schema.org JSON-LD live preview & Retail Blocklist).
+      - Tab 5: Omnichannel Content Syndication (Amazon A9, Blinkit/Instamart, Grainger, Shopify).
 ==============================================================================
 """
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -23,6 +25,7 @@ from unihap.config import settings
 from unihap.core.delivery_format import DeliveryFormatExporter
 from unihap.core.scale_engine import ScaleEngine
 from unihap.core.schema_org import SchemaOrgExporter
+from unihap.core.syndication import ChannelSyndicator
 from unihap.layers.l3_knowledge_graph.graph import TaxonomyGraph
 from unihap.pipeline import UniHAPPipeline
 
@@ -76,13 +79,20 @@ st.markdown(
         padding: 12px;
         margin-bottom: 8px;
     }
+    .channel-preview-box {
+        background-color: #ffffff;
+        border: 1px solid #e0e0e0;
+        border-radius: 10px;
+        padding: 16px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+    }
 </style>
 """,
     unsafe_allow_html=True,
 )
 
 st.title("⚡ UniHAP — Product Intelligence & Knowledge Graph Engine")
-st.caption("10x Enterprise Scale (1.5M/mo), Evidence Grounding, Schema.org Compliance & MCP QA Auditing")
+st.caption("10x Enterprise Scale (1.5M/mo), Omnichannel Syndication, Schema.org Compliance & MCP QA Auditing")
 
 # Sidebar Controls
 st.sidebar.header("📁 Data Input & Execution")
@@ -129,12 +139,13 @@ if st.sidebar.button("🔄 Re-Run 12-Layer Pipeline", type="primary"):
         st.sidebar.error("Please provide a valid input catalog file.")
 
 # Main Tabs Navigation
-tab1, tab2, tab3, tab4 = st.tabs(
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
         "📋 Catalog Review Queue",
         "🕸️ Knowledge Graph Visualizer",
         "📊 Ground Truth Benchmark",
         "⚙️ System Settings & 10x Scale",
+        "📦 Omnichannel Syndication",
     ]
 )
 
@@ -486,8 +497,11 @@ with tab4:
         st.markdown("---")
         st.markdown("#### 🤖 LLM & Inference Engine Settings")
         selected_model = st.selectbox(
-            "Groq LLM Model:", ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"], index=0
+            "Groq LLM Primary Model:",
+            ["llama-3.1-70b-versatile", "qwen-2.5-32b", "llama-3.1-8b-instant", "mixtral-8x7b-32768"],
+            index=0,
         )
+        st.caption(f"Active Fallback Chain: `{' → '.join(settings.groq_fallback_models)}`")
         temp = st.slider(
             "Extraction Temperature (0.0 = Deterministic):", min_value=0.0, max_value=1.0, value=0.0, step=0.05
         )
@@ -535,3 +549,100 @@ with tab4:
                 file_name="unihap_schema_org_batch.json",
                 mime="application/json",
             )
+
+# TAB 5: Omnichannel Content Syndication
+with tab5:
+    st.subheader("📦 Omnichannel Content Syndication & Marketplace Publishing")
+    st.caption(
+        "Adapts 12-layer enriched product data into channel-tailored specs for Amazon, Blinkit/Instamart, Grainger, and Shopify."
+    )
+
+    if "pipeline_result" in st.session_state and st.session_state["pipeline_result"].records:
+        all_recs = st.session_state["pipeline_result"].records
+        target_mpn = st.selectbox(
+            "Select Product to Syndicate:",
+            [r.mpn for r in all_recs[:100]],
+            format_func=lambda m: (
+                f"{m} — {[r.canonical_manufacturer for r in all_recs if r.mpn == m][0]} ({[r.descriptions.invoice_caps for r in all_recs if r.mpn == m][0]})"
+            ),
+        )
+        selected_rec = next(r for r in all_recs if r.mpn == target_mpn)
+
+        ch_tabs = st.tabs(
+            [
+                "🛒 Amazon Marketplace (A9)",
+                "⚡ Quick Commerce (Blinkit/Instamart)",
+                "🏭 B2B Supply (Grainger/Ferguson)",
+                "🛍️ D2C Brand Store (Shopify)",
+            ]
+        )
+
+        with ch_tabs[0]:
+            amz_data = ChannelSyndicator.to_amazon_payload(selected_rec)
+            st.markdown("#### 🛒 Amazon A9 Search-Optimized Listing")
+            st.markdown(f"**Item Title**: `{amz_data['item_name']}`")
+            st.markdown(
+                f"**Brand**: `{amz_data['brand_name']}` | **SKU**: `{amz_data['item_sku']}` | **MPN**: `{amz_data['external_product_id']}`"
+            )
+
+            st.markdown("##### 📌 5 Key Feature Bullet Points:")
+            for b_idx, bullet in enumerate(amz_data["bullet_points"], start=1):
+                st.markdown(f"- **Bullet {b_idx}**: {bullet}")
+
+            st.markdown("##### 📐 Technical Details Table:")
+            st.dataframe(
+                pd.DataFrame(
+                    list(amz_data["technical_specifications"].items()), columns=["Specification Attribute", "Value"]
+                ),
+                use_container_width=True,
+            )
+            st.caption(f"**Backend Search Terms**: `{amz_data['generic_keywords']}`")
+
+        with ch_tabs[1]:
+            qc_data = ChannelSyndicator.to_quick_commerce_payload(selected_rec)
+            st.markdown("#### ⚡ Quick Commerce (10-Minute Delivery View)")
+            qcol1, qcol2 = st.columns([2, 1])
+            with qcol1:
+                st.markdown(f"### {qc_data['display_title']}")
+                st.markdown(f"🏷️ **Brand**: `{qc_data['brand']}` | 📦 **Pack Size**: `{qc_data['pack_size_badge']}`")
+                st.markdown(f"🚀 **SLA Tier**: `{qc_data['delivery_sla_tier']}`")
+                st.markdown("##### Highlights:")
+                for h in qc_data["key_highlights"]:
+                    st.markdown(f"• {h}")
+                st.caption(f"🛡️ Storage: {qc_data['shelf_life_or_storage']}")
+            with qcol2:
+                if qc_data["thumbnail_url"]:
+                    st.image(qc_data["thumbnail_url"], caption="Verified Product Asset", width=180)
+
+        with ch_tabs[2]:
+            b2b_data = ChannelSyndicator.to_b2b_industrial_payload(selected_rec)
+            st.markdown("#### 🏭 B2B Industrial Supply (Grainger / Ferguson)")
+            st.markdown(
+                f"**UNSPSC Code**: `{b2b_data['unspsc_code']}` | **Invoice CAPS**: `{b2b_data['invoice_caps_desc']}`"
+            )
+            st.markdown(f"**Classpath**: `{b2b_data['classification_path']}`")
+            st.markdown(f"📄 **CAD Drawing**: [`{b2b_data['cad_drawing_url']}`]({b2b_data['cad_drawing_url']})")
+            st.markdown(f"⚠️ **Safety Data Sheet (SDS)**: [`{b2b_data['sds_sheet_url']}`]({b2b_data['sds_sheet_url']})")
+            st.markdown("##### 252-Column Technical Triplets:")
+            st.dataframe(pd.DataFrame(b2b_data["technical_attribute_triplets"]), use_container_width=True)
+
+        with ch_tabs[3]:
+            d2c_data = ChannelSyndicator.to_d2c_shopify_payload(selected_rec)
+            st.markdown("#### 🛍️ D2C Brand Store (Shopify / BigCommerce)")
+            st.markdown(f"**SEO Title**: `{d2c_data['seo_title']}`")
+            st.markdown(f"**SEO Meta Description**: `{d2c_data['seo_meta_description']}`")
+            st.markdown(f"**Product Type**: `{d2c_data['product_type']}` | **Handle**: `{d2c_data['handle']}`")
+            st.markdown("##### Rich HTML Description Preview:")
+            st.code(d2c_data["body_html"], language="html")
+
+        st.markdown("---")
+        st.download_button(
+            label="📥 Download Full Omnichannel Syndication JSON",
+            data=json.dumps(ChannelSyndicator.to_all_channels(selected_rec), indent=2),
+            file_name=f"syndication_{selected_rec.mpn}.json",
+            mime="application/json",
+        )
+    else:
+        st.info(
+            "Run the 12-layer pipeline to preview live omnichannel syndication across Amazon, Quick Commerce, B2B, and Shopify!"
+        )

@@ -1,0 +1,101 @@
+Row ID,MPN,Manufacturer,Brand,Description,Department,Class,Vendor Code
+ROW_1,MPN-1,Apple Corp,Apple,apple iphone 8 plus 64gb silver,Consumer & Industrial,Mobile Phones,VEND-1
+ROW_2,MPN-2,Apple Corp,Apple,apple iphone 8 plus 64 gb spacegrau,Consumer & Industrial,Mobile Phones,VEND-2
+ROW_3,MPN-3,Apple Corp,Apple,apple mq8n2b/a iphone 8 plus 64gb 5.5 12mp sim free smartphone in gold,Consumer & Industrial,Mobile Phones,VEND-3
+ROW_4,MPN-4,Apple Corp,Apple,apple iphone 8 plus 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-4
+ROW_5,MPN-5,Apple Corp,Apple,apple iphone 8 plus gold 5.5 64gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-5
+ROW_6,MPN-6,Apple Corp,Apple,apple iphone 8 plus gold 5.5 64gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-6
+ROW_7,MPN-7,Apple Corp,Apple,apple iphone 8 plus 64 gb space grey,Consumer & Industrial,Mobile Phones,VEND-7
+ROW_8,MPN-8,Apple Corp,Apple,apple iphone 8 plus 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-8
+ROW_9,MPN-9,Apple Corp,Apple,apple iphone 8 plus 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-9
+ROW_10,MPN-10,Apple Corp,Apple,apple iphone 8 plus 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-10
+ROW_11,MPN-11,Apple Corp,Apple,apple iphone 8 plus 5.5 single sim 4g 64gb silver,Consumer & Industrial,Mobile Phones,VEND-11
+ROW_12,MPN-12,Apple Corp,Apple,sim free iphone 8 plus 64gb by apple space grey,Consumer & Industrial,Mobile Phones,VEND-12
+ROW_13,MPN-13,Apple Corp,Apple,apple iphone 8 plus 64gb gold smartphone,Consumer & Industrial,Mobile Phones,VEND-13
+ROW_14,MPN-14,Apple Corp,Apple,apple iphone 8 plus 5.5 single sim 4g 64gb grey,Consumer & Industrial,Mobile Phones,VEND-14
+ROW_15,MPN-15,Apple Corp,Apple,apple iphone 8 plus silver 5.5 64gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-15
+ROW_16,MPN-16,Apple Corp,Apple,apple iphone 8 plus 64 gb silver,Consumer & Industrial,Mobile Phones,VEND-16
+ROW_17,MPN-17,Apple Corp,Apple,apple iphone 8 plus 64gb silver unlocked,Consumer & Industrial,Mobile Phones,VEND-17
+ROW_18,MPN-18,Apple Corp,Apple,apple iphone 8 plus 14 cm 5.5 64 gb 12 mp ios 11 silver,Consumer & Industrial,Mobile Phones,VEND-18
+ROW_19,MPN-19,Apple Corp,Apple,iphone 8 plus sim free water dust resistant 64gb silver by apple,Consumer & Industrial,Mobile Phones,VEND-19
+ROW_20,MPN-20,Apple Corp,Apple,iphone 8 plus 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-20
+ROW_21,MPN-21,Apple Corp,Apple,apple iphone 8 plus,Consumer & Industrial,Mobile Phones,VEND-21
+ROW_22,MPN-22,Apple Corp,Apple,sim free iphone 8 plus 64gb mobile phone space grey,Consumer & Industrial,Mobile Phones,VEND-22
+ROW_23,MPN-23,Apple Corp,Apple,apple mq8m2b/a 5.5 iphone 8 plus 64gb silver in stock uk spec stock,Consumer & Industrial,Mobile Phones,VEND-23
+ROW_24,MPN-24,Apple Corp,Apple,apple mnqq2b/a iphone 7 plus 32gb 5.5 12mp sim free smartphone in rose gold,Consumer & Industrial,Mobile Phones,VEND-3
+ROW_25,MPN-25,Apple Corp,Apple,apple iphone 7 plus 32 gb rose gold,Consumer & Industrial,Mobile Phones,VEND-2
+ROW_26,MPN-26,Apple Corp,Apple,apple iphone 7 plus 32gb rose gold,Consumer & Industrial,Mobile Phones,VEND-4
+ROW_27,MPN-27,Apple Corp,Apple,apple iphone 7 plus 32gb silver,Consumer & Industrial,Mobile Phones,VEND-1
+ROW_28,MPN-28,Apple Corp,Apple,apple iphone 7 plus silver 32gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-5
+ROW_29,MPN-29,Apple Corp,Apple,apple iphone 7 plus silver 32gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-6
+ROW_30,MPN-30,Apple Corp,Apple,apple iphone 7 plus jet black 32 gb,Consumer & Industrial,Mobile Phones,VEND-7
+ROW_31,MPN-31,Apple Corp,Apple,apple iphone 7 plus 32gb silver,Consumer & Industrial,Mobile Phones,VEND-9
+ROW_32,MPN-32,Apple Corp,Apple,apple iphone 7 plus 32gb black,Consumer & Industrial,Mobile Phones,VEND-8
+ROW_33,MPN-33,Apple Corp,Apple,apple iphone 7 plus 32gb black,Consumer & Industrial,Mobile Phones,VEND-10
+ROW_34,MPN-34,Apple Corp,Apple,apple iphone 7 plus 5.5 single sim 4g 3gb 32gb 2900mah silver,Consumer & Industrial,Mobile Phones,VEND-11
+ROW_35,MPN-35,Apple Corp,Apple,iphone 7 plus 32gb black,Consumer & Industrial,Mobile Phones,VEND-24
+ROW_36,MPN-36,Apple Corp,Apple,sim free iphone 7 plus 32gb by apple black,Consumer & Industrial,Mobile Phones,VEND-12
+ROW_37,MPN-37,Apple Corp,Apple,apple iphone 7 plus 5.5 single sim 4g 3gb 32gb 2900mah pink gold,Consumer & Industrial,Mobile Phones,VEND-14
+ROW_38,MPN-38,Apple Corp,Apple,apple iphone 7 plus 32gb schwarz smartphone,Consumer & Industrial,Mobile Phones,VEND-13
+ROW_39,MPN-39,Apple Corp,Apple,apple iphone 7 plus rose gold 5.5 32gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-15
+ROW_40,MPN-40,Apple Corp,Apple,sim free iphone 7 plus 32gb mobile phone silver,Consumer & Industrial,Mobile Phones,VEND-22
+ROW_41,MPN-41,Apple Corp,Apple,apple iphone 7 plus 5.5 inch multi touch 32gb wlan wwan bluetooth c,Consumer & Industrial,Mobile Phones,VEND-18
+ROW_42,MPN-42,Apple Corp,Apple,apple iphone 7 plus 32gb rosegold 3 brand new,Consumer & Industrial,Mobile Phones,VEND-25
+ROW_43,MPN-43,Apple Corp,Apple,iphone 7 plus 32gb silver,Consumer & Industrial,Mobile Phones,VEND-20
+ROW_44,MPN-44,Apple Corp,Apple,apple iphone 7 plus,Consumer & Industrial,Mobile Phones,VEND-21
+ROW_45,MPN-45,Apple Corp,Apple,iphone 7 plus 32gb rose gold mnqq2b/a wc01,Consumer & Industrial,Mobile Phones,VEND-26
+ROW_46,MPN-46,Apple Corp,Apple,apple grade b iphone 7 32gb gold handset only,Consumer & Industrial,Mobile Phones,VEND-5
+ROW_47,MPN-47,Apple Corp,Apple,grade b apple iphone 7 32gb silver handset only,Consumer & Industrial,Mobile Phones,VEND-6
+ROW_48,MPN-48,Apple Corp,Apple,apple mn8x2b/a iphone 7 32gb 4.7 12mp sim free smartphone in black,Consumer & Industrial,Mobile Phones,VEND-3
+ROW_49,MPN-49,Apple Corp,Apple,apple iphone 7 32 gb matt schwarz,Consumer & Industrial,Mobile Phones,VEND-2
+ROW_50,MPN-50,Apple Corp,Apple,iphone 7 32gb gold,Consumer & Industrial,Mobile Phones,VEND-4
+ROW_51,MPN-51,Apple Corp,Apple,apple iphone 7 black 32 gb,Consumer & Industrial,Mobile Phones,VEND-7
+ROW_52,MPN-52,Apple Corp,Apple,apple iphone 7 32gb silver,Consumer & Industrial,Mobile Phones,VEND-9
+ROW_53,MPN-53,Apple Corp,Apple,apple iphone 7 32gb black,Consumer & Industrial,Mobile Phones,VEND-27
+ROW_54,MPN-54,Apple Corp,Apple,apple iphone 7 32gb silver unlocked,Consumer & Industrial,Mobile Phones,VEND-8
+ROW_55,MPN-55,Apple Corp,Apple,apple iphone 7 32gb rose gold unlocked,Consumer & Industrial,Mobile Phones,VEND-10
+ROW_56,MPN-56,Apple Corp,Apple,apple iphone 7 32gb schwarz smartphone,Consumer & Industrial,Mobile Phones,VEND-13
+ROW_57,MPN-57,Apple Corp,Apple,apple iphone 7 32gb gold,Consumer & Industrial,Mobile Phones,VEND-1
+ROW_58,MPN-58,Apple Corp,Apple,apple iphone 7 black 4.7 32gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-15
+ROW_59,MPN-59,Apple Corp,Apple,apple iphone 7 4.7 single sim 4g 2gb 32gb 1960mah gold,Consumer & Industrial,Mobile Phones,VEND-11
+ROW_60,MPN-60,Apple Corp,Apple,apple iphone 7 4.7 single sim 4g 2gb 32gb 1960mah black,Consumer & Industrial,Mobile Phones,VEND-14
+ROW_61,MPN-61,Apple Corp,Apple,sim free iphone 7 32gb mobile phone jet black,Consumer & Industrial,Mobile Phones,VEND-22
+ROW_62,MPN-62,Apple Corp,Apple,apple iphone 7 11.9 cm 4.7 32 gb 12 mp ios 10 black,Consumer & Industrial,Mobile Phones,VEND-18
+ROW_63,MPN-63,Apple Corp,Apple,apple iphone 7 32gb jet black,Consumer & Industrial,Mobile Phones,VEND-17
+ROW_64,MPN-64,Apple Corp,Apple,apple iphone 7 32gb silver unlocked brand new,Consumer & Industrial,Mobile Phones,VEND-25
+ROW_65,MPN-65,Apple Corp,Apple,iphone 7 32gb black,Consumer & Industrial,Mobile Phones,VEND-20
+ROW_66,MPN-66,Apple Corp,Apple,apple iphone 7,Consumer & Industrial,Mobile Phones,VEND-21
+ROW_67,MPN-67,Apple Corp,Apple,iphone 7 32gb black mn8x2b/a wc01,Consumer & Industrial,Mobile Phones,VEND-26
+ROW_68,MPN-68,Apple Corp,Apple,startech.com usb c to hdmi multi monitor adapter 3 port mst hub usb type c to hdmi monitor splitter usb 3.1 type c black,Consumer & Industrial,Mobile Phones,VEND-17
+ROW_69,MPN-69,Apple Corp,Apple,startech.com usb c to hdmi multi monitor adapter 3 port mst hub usb type c to hdmi monitor splitter usb 3.1 type c black,Consumer & Industrial,Mobile Phones,VEND-3
+ROW_70,MPN-70,Apple Corp,Apple,grade b apple iphone 8 64gb gold handset only,Consumer & Industrial,Mobile Phones,VEND-5
+ROW_71,MPN-71,Apple Corp,Apple,grade b apple iphone 8 64gb gold handset only,Consumer & Industrial,Mobile Phones,VEND-6
+ROW_72,MPN-72,Apple Corp,Apple,apple iphone 8 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-1
+ROW_73,MPN-73,Apple Corp,Apple,apple iphone 8 smartphone 64gb 4.7 zoll spacegrau,Consumer & Industrial,Mobile Phones,VEND-28
+ROW_74,MPN-74,Apple Corp,Apple,apple iphone 8 64 gb silber,Consumer & Industrial,Mobile Phones,VEND-2
+ROW_75,MPN-75,Apple Corp,Apple,apple iphone 8 64gb schwarz smartphone,Consumer & Industrial,Mobile Phones,VEND-13
+ROW_76,MPN-76,Apple Corp,Apple,apple iphone 8 space grey 4.7 64gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-15
+ROW_77,MPN-77,Apple Corp,Apple,apple iphone 8 64 gb space grey,Consumer & Industrial,Mobile Phones,VEND-7
+ROW_78,MPN-78,Apple Corp,Apple,apple iphone 8 64gb gold,Consumer & Industrial,Mobile Phones,VEND-9
+ROW_79,MPN-79,Apple Corp,Apple,apple iphone 8 64gb gold,Consumer & Industrial,Mobile Phones,VEND-4
+ROW_80,MPN-80,Apple Corp,Apple,apple iphone 8 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-8
+ROW_81,MPN-81,Apple Corp,Apple,apple iphone 8 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-10
+ROW_82,MPN-82,Apple Corp,Apple,apple iphone 8 4.7 single sim 4g 64gb silver,Consumer & Industrial,Mobile Phones,VEND-11
+ROW_83,MPN-83,Apple Corp,Apple,apple iphone 8 4.7 single sim 4g 64gb grey,Consumer & Industrial,Mobile Phones,VEND-14
+ROW_84,MPN-84,Apple Corp,Apple,apple iphone 8 64 gb spaceship grey,Consumer & Industrial,Mobile Phones,VEND-16
+ROW_85,MPN-85,Apple Corp,Apple,apple iphone 8 4.7 inch multi touch retina hd display 64gb wlan wwa,Consumer & Industrial,Mobile Phones,VEND-18
+ROW_86,MPN-86,Apple Corp,Apple,iphone 8 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-20
+ROW_87,MPN-87,Apple Corp,Apple,apple iphone 8,Consumer & Industrial,Mobile Phones,VEND-21
+ROW_88,MPN-88,Apple Corp,Apple,sim free iphone 8 64gb mobile phone space grey,Consumer & Industrial,Mobile Phones,VEND-22
+ROW_89,MPN-89,Apple Corp,Apple,apple mq6g2b/a 4.7 iphone 8 64gb space grey in stock uk spec stock,Consumer & Industrial,Mobile Phones,VEND-23
+ROW_90,MPN-90,Apple Corp,Apple,apple iphone x 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-1
+ROW_91,MPN-91,Apple Corp,Apple,apple mqac2b/a iphone x 64gb 4.8 12mp sim free smartphone in space grey,Consumer & Industrial,Mobile Phones,VEND-3
+ROW_92,MPN-92,Apple Corp,Apple,apple iphone x 64 gb spacegrau,Consumer & Industrial,Mobile Phones,VEND-2
+ROW_93,MPN-93,Apple Corp,Apple,apple iphone x 14.7 cm 5.8 64 gb single sim 4g grey,Consumer & Industrial,Mobile Phones,VEND-14
+ROW_94,MPN-94,Apple Corp,Apple,apple iphone x 64gb grau smartphone,Consumer & Industrial,Mobile Phones,VEND-13
+ROW_95,MPN-95,Apple Corp,Apple,apple iphone x 64 gb silver,Consumer & Industrial,Mobile Phones,VEND-16
+ROW_96,MPN-96,Apple Corp,Apple,apple iphone x space grey 5.8 64gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-5
+ROW_97,MPN-97,Apple Corp,Apple,apple iphone x space grey 5.8 64gb 4g unlocked sim free,Consumer & Industrial,Mobile Phones,VEND-6
+ROW_98,MPN-98,Apple Corp,Apple,iphone x 64gb silver,Consumer & Industrial,Mobile Phones,VEND-4
+ROW_99,MPN-99,Apple Corp,Apple,apple iphone x 64 gb silver,Consumer & Industrial,Mobile Phones,VEND-7
+ROW_100,MPN-100,Apple Corp,Apple,apple iphone x 64gb space grey,Consumer & Industrial,Mobile Phones,VEND-8

@@ -344,6 +344,67 @@ def curations():
 
 
 @app.command()
+def download_real_dataset(
+    source: str = typer.Option(
+        "huggingface_pricerunner", "--source", "-s", help="Open dataset source key (e.g. huggingface_pricerunner)"
+    ),
+    output: Path = typer.Option(
+        Path("data/raw/real_world_products.csv"), "--output", "-o", help="Output file path for standardized CSV"
+    ),
+    max_rows: Optional[int] = typer.Option(
+        None, "--max-rows", "-n", help="Maximum number of rows to download and standardize"
+    ),
+):
+    """Download and standardize a genuine real-world e-commerce product dataset."""
+    from unihap.core.dataset_loader import RealWorldDatasetLoader
+
+    console.print(Panel.fit(f"[bold cyan]Downloading Real-World Dataset: {source}[/bold cyan]"))
+    out_file = RealWorldDatasetLoader.download_open_dataset(source_key=source, target_path=output, max_rows=max_rows)
+    console.print(f"[bold green]Successfully saved standardized real dataset to: {out_file}[/bold green]")
+
+
+@app.command()
+def syndicate(
+    channel: str = typer.Option(
+        "amazon", "--channel", "-c", help="Target marketplace channel: amazon, quick_commerce, b2b, d2c, all"
+    ),
+    mpn: str = typer.Option(..., "--mpn", "-m", help="Product MPN to syndicate"),
+    catalog: Path = typer.Option(Path("data/raw/unihack_sample_input.csv"), "--catalog", help="Input catalog file"),
+):
+    """Generate channel-tailored e-commerce syndication payloads (Amazon, Quick-Com, B2B, D2C)."""
+    from unihap.core.syndication import ChannelSyndicator
+
+    pipeline = UniHAPPipeline()
+    result = pipeline.run(catalog)
+    matching = [r for r in result.records if mpn.lower() in r.mpn.lower()]
+    if not matching:
+        console.print(f"[red]MPN '{mpn}' not found in catalog.[/red]")
+        raise typer.Exit(code=1)
+
+    rec = matching[0]
+    ch = channel.lower().strip()
+    console.print(
+        Panel.fit(f"[bold cyan]Omnichannel Content Syndication — Channel: {ch.upper()} | MPN: {rec.mpn}[/bold cyan]")
+    )
+
+    if ch in ("amazon", "amz"):
+        payload = ChannelSyndicator.to_amazon_payload(rec)
+    elif ch in ("quick_commerce", "quick", "blinkit", "instamart"):
+        payload = ChannelSyndicator.to_quick_commerce_payload(rec)
+    elif ch in ("b2b", "industrial", "grainger"):
+        payload = ChannelSyndicator.to_b2b_industrial_payload(rec)
+    elif ch in ("d2c", "shopify", "store"):
+        payload = ChannelSyndicator.to_d2c_shopify_payload(rec)
+    elif ch == "all":
+        payload = ChannelSyndicator.to_all_channels(rec)
+    else:
+        console.print(f"[red]Unknown channel '{channel}'. Choose from: amazon, quick_commerce, b2b, d2c, all[/red]")
+        raise typer.Exit(code=1)
+
+    console.print(json.dumps(payload, indent=2))
+
+
+@app.command()
 def ui():
     """Launch the Streamlit Human-in-the-Loop Review Dashboard."""
     ui_path = Path(__file__).parent / "ui" / "app.py"
@@ -359,7 +420,8 @@ def info():
             f"[bold]UniHAP Pipeline Configuration[/bold]\n\n"
             f"• [cyan]Environment:[/cyan] {settings.unihap_env}\n"
             f"• [cyan]Python Runtime:[/cyan] uv (Python 3.11+)\n"
-            f"• [cyan]Groq LLM Tier:[/cyan] {settings.groq_model}\n"
+            f"• [cyan]Groq LLM Primary:[/cyan] {settings.groq_model}\n"
+            f"• [cyan]Groq Fallbacks:[/cyan] {', '.join(settings.groq_fallback_models)}\n"
             f"• [cyan]Local LLM Tier:[/cyan] {settings.ollama_model} ({settings.ollama_base_url})\n"
             f"• [cyan]Embeddings:[/cyan] {settings.embedding_model_name}\n"
             f"• [cyan]Auto-Approve Threshold:[/cyan] {settings.confidence_auto_approve * 100}%\n"

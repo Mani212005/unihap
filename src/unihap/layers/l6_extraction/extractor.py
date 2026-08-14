@@ -82,30 +82,36 @@ Return a JSON object with this exact schema:
   ]
 }}
 """
-        try:
-            chat_completion = self.groq_client.chat.completions.create(
-                messages=[
-                    {"role": "system", "content": "You are a precise JSON extractor. Output valid JSON only."},
-                    {"role": "user", "content": prompt},
-                ],
-                model=settings.groq_model,
-                response_format={"type": "json_object"},
-                temperature=0.0,
-                max_tokens=400,
-            )
-            response_text = chat_completion.choices[0].message.content
-            parsed = json.loads(response_text)
-            extracted = {}
-            for item in parsed.get("extracted_attributes", []):
-                attr_name = item.get("attribute_name")
-                val = item.get("value")
-                span = item.get("evidence_span")
-                if attr_name and val and span:
-                    extracted[attr_name] = {"value": val, "evidence_span": span}
-            return extracted
-        except Exception as e:
-            logger.debug(f"[L6 Extract] Groq API call skipped/fallback: {e}")
-            return {}
+        candidate_models = [settings.groq_model] + [
+            m for m in settings.groq_fallback_models if m != settings.groq_model
+        ]
+
+        for model_name in candidate_models:
+            try:
+                chat_completion = self.groq_client.chat.completions.create(
+                    messages=[
+                        {"role": "system", "content": "You are a precise JSON extractor. Output valid JSON only."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    model=model_name,
+                    response_format={"type": "json_object"},
+                    temperature=0.0,
+                    max_tokens=400,
+                )
+                response_text = chat_completion.choices[0].message.content
+                parsed = json.loads(response_text)
+                extracted = {}
+                for item in parsed.get("extracted_attributes", []):
+                    attr_name = item.get("attribute_name")
+                    val = item.get("value")
+                    span = item.get("evidence_span")
+                    if attr_name and val and span:
+                        extracted[attr_name] = {"value": val, "evidence_span": span}
+                return extracted
+            except Exception as e:
+                logger.warning(f"[L6 Extract] Groq model '{model_name}' failed ({e}), trying fallback candidate...")
+
+        return {}
 
     def extract_attributes(
         self,

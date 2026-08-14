@@ -344,35 +344,40 @@ Return valid JSON with format:
   "confidence": 0.95
 }}
 """
-        try:
-            chat_completion = self.groq_client.chat.completions.create(
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "You are an expert industrial taxonomy classifier. Output JSON only.",
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                model=settings.groq_model,
-                response_format={"type": "json_object"},
-                temperature=0.0,
-                max_tokens=200,
-            )
-            data = json.loads(chat_completion.choices[0].message.content)
-            cp_str = data.get("selected_classpath")
-            if cp_str and " > " in cp_str:
-                parts = cp_str.split(" > ")
-                if len(parts) == 3:
-                    return Classpath(
-                        department=parts[0].strip(),
-                        category_class=parts[1].strip(),
-                        fine_category=parts[2].strip(),
-                        raw_string=cp_str,
-                        confidence=float(data.get("confidence", 0.92)),
-                        stage="groq_tie_break",
-                    )
-        except Exception as e:
-            logger.debug(f"[L2 Classify] Groq tie-break skipped: {e}")
+        candidate_models = [settings.groq_model] + [
+            m for m in settings.groq_fallback_models if m != settings.groq_model
+        ]
+
+        for model_name in candidate_models:
+            try:
+                chat_completion = self.groq_client.chat.completions.create(
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": "You are an expert industrial taxonomy classifier. Output JSON only.",
+                        },
+                        {"role": "user", "content": prompt},
+                    ],
+                    model=model_name,
+                    response_format={"type": "json_object"},
+                    temperature=0.0,
+                    max_tokens=200,
+                )
+                data = json.loads(chat_completion.choices[0].message.content)
+                cp_str = data.get("selected_classpath")
+                if cp_str and " > " in cp_str:
+                    parts = cp_str.split(" > ")
+                    if len(parts) == 3:
+                        return Classpath(
+                            department=parts[0].strip(),
+                            category_class=parts[1].strip(),
+                            fine_category=parts[2].strip(),
+                            raw_string=cp_str,
+                            confidence=float(data.get("confidence", 0.92)),
+                            stage="groq_tie_break",
+                        )
+            except Exception as e:
+                logger.warning(f"[L2 Classify] Groq model '{model_name}' failed ({e}), trying fallback candidate...")
         return None
 
     def classify(
