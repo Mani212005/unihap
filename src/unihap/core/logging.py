@@ -22,7 +22,7 @@ from rich.logging import RichHandler
 
 from unihap.config import settings
 
-console = Console()
+console = Console(stderr=True)
 
 
 def setup_logger(name: str = "unihap") -> logging.Logger:
