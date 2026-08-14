@@ -3,8 +3,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![UV](https://img.shields.io/badge/runtime-uv-purple.svg)](https://github.com/astral-sh/uv)
 [![Pydantic v2](https://img.shields.io/badge/schema-pydantic%20v2-green.svg)](https://pydantic.dev/)
-[![Groq LLaMA-3.3-70B](https://img.shields.io/badge/LLM-Groq%2070B-orange.svg)](https://groq.com/)
-[![License: Proprietary](https://img.shields.io/badge/License-Proprietary-red.svg)](#)
+[![Groq LLaMA-3.1-70B](https://img.shields.io/badge/LLM-Groq%2070B-orange.svg)](https://groq.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 > **UniHAP** is an enterprise-grade, evidence-grounded product catalog intelligence and attribute enrichment pipeline. Built on a strict **12-layer zero-hallucination architecture**, UniHAP guarantees that no product attribute or description fact is generated without citable evidence spans from official manufacturer sources.
 
@@ -128,4 +128,4 @@ All architectural, operational, and team collaboration specifications reside in 
 ---
 
 ## 📜 License
-Proprietary & Confidential — UniHAP Enterprise.
+MIT License — 100% Free and Open Source Software (FOSS). See [LICENSE](LICENSE) for details.

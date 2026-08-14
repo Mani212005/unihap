@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "UniHAP — Enterprise Product Intelligence & Attribute Enrichment Pipeline (12-layer evidence-grounded architecture)"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 authors = [
     { name = "Mani Joshi", email = "manijoshi@example.com" }
 ]
