@@ -228,6 +228,93 @@ def graph(
 
 
 @app.command()
+def mcp(
+    catalog: Path = typer.Option(
+        Path("data/raw/unihack_sample_input.csv"),
+        "--catalog",
+        "-c",
+        help="Path to catalog dataset for MCP indexing",
+    ),
+):
+    """Launch the Model Context Protocol (MCP) STDIO server for Claude / ChatGPT QA auditing."""
+    from unihap.mcp.server import UniHAPMCPServer
+
+    server = UniHAPMCPServer(catalog_file=catalog)
+    server.run_stdio_server()
+
+
+@app.command()
+def scale_benchmark(
+    input_file: Path = typer.Argument(
+        Path("data/raw/unihack_sample_input.csv"),
+        help="Input catalog file for capacity benchmark",
+    ),
+    workers: int = typer.Option(16, "--workers", "-w", help="Number of concurrent worker threads"),
+):
+    """Run 10x scale throughput capacity benchmark (targeting 1.5M SKUs/month)."""
+    from unihap.core.scale_engine import ScaleEngine
+
+    engine = ScaleEngine(max_workers=workers)
+    console.print(Panel.fit("[bold cyan]UniHAP 10x Scale Throughput & Monthly Capacity Benchmark[/bold cyan]"))
+
+    report = engine.benchmark_scale_capacity(input_file)
+
+    table = Table(title="Throughput & Capacity Metrics", show_header=True)
+    table.add_column("Metric", style="cyan")
+    table.add_column("Measurement / Extrapolation", style="bold green")
+    table.add_column("Target Comparison", style="yellow")
+
+    table.add_row("Sample Size", f"{report['sample_size_skus']:,} SKUs", "Benchmark Test Batch")
+    table.add_row("Average Batch Latency", f"{report['avg_latency_seconds']} s", "Multi-Threaded")
+    table.add_row(
+        "Processing Throughput", f"{report['throughput_skus_per_sec']:,} SKUs / sec", "Required: 0.58 SKUs/sec"
+    )
+    table.add_row(
+        "Extrapolated Hourly Capacity",
+        f"{report['throughput_skus_per_hour']:,.0f} SKUs / hour",
+        "Required: 2,083 SKUs/hr",
+    )
+    table.add_row(
+        "Extrapolated 30-Day Capacity",
+        f"{report['extrapolated_monthly_capacity']:,.0f} SKUs / mo",
+        "Target: 1,500,000 SKUs/mo",
+    )
+    table.add_row("Multiple vs Unilog Baseline (150k)", report["scale_multiple_vs_unilog_baseline"], "Baseline: 1.0x")
+    table.add_row("Multiple vs Unilog Target (750k)", report["scale_multiple_vs_unilog_target"], "Target: 1.0x")
+    table.add_row(
+        "Meets 10x Scale Goal (1.5M/mo)", "✅ YES (PASSED)" if report["meets_10x_goal"] else "❌ NO", "Target: 10.0x"
+    )
+
+    console.print(table)
+
+
+@app.command()
+def schema_org(
+    mpn: str = typer.Option(..., "--mpn", "-m", help="Product MPN to export as Schema.org JSON-LD"),
+    catalog: Path = typer.Option(
+        Path("data/raw/unihack_sample_input.csv"),
+        "--catalog",
+        "-c",
+        help="Path to catalog input dataset",
+    ),
+):
+    """Export W3C-compliant Schema.org Product JSON-LD for a given SKU."""
+    from unihap.core.schema_org import SchemaOrgExporter
+
+    pipeline = UniHAPPipeline()
+    result = pipeline.run(catalog)
+    matching = [r for r in result.records if r.mpn.lower() == mpn.lower()]
+    if not matching:
+        console.print(f"[red]MPN '{mpn}' not found in catalog.[/red]")
+        raise typer.Exit(code=1)
+
+    rec = matching[0]
+    jsonld_str = SchemaOrgExporter.to_jsonld_string(rec)
+    console.print(Panel.fit(f"[bold cyan]Schema.org Product JSON-LD — MPN: {rec.mpn}[/bold cyan]"))
+    console.print(jsonld_str)
+
+
+@app.command()
 def curations():
     """List persistent active-learning human overrides."""
     pipeline = UniHAPPipeline()

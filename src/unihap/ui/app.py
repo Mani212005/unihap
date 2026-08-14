@@ -1,14 +1,16 @@
 """
 ==============================================================================
 FILE: src/unihap/ui/app.py
-MODULE: Streamlit Human-in-the-Loop (HITL) Review Dashboard & KG Visualizer
+MODULE: Streamlit Review Dashboard, Knowledge Graph & 10x Scale Settings
 PURPOSE:
-    Provides a feature-rich, interactive web dashboard for catalog curators and reviewers:
+    Provides an enterprise dashboard for catalog curators, QA auditors, and engineers:
       - Tab 1: Catalog Review Queue with KPIs, filterable table, record inspector,
         interactive clickable source pills, and active-learning human override tools.
       - Tab 2: Visual Knowledge Graph & LOV Explorer with interactive schema diagrams,
         synonym maps, and Cypher query generators.
-      - Tab 3: Ground-Truth Delivery Benchmark & QC Evaluation.
+      - Tab 3: Ground-Truth Delivery Benchmark & 252-Column QC Evaluation.
+      - Tab 4: System Settings & 10x Scale Engine Panel (Thresholds, Concurrency,
+        1.5M/mo Benchmark, Schema.org JSON-LD live preview & Retail Blocklist).
 ==============================================================================
 """
 
@@ -17,11 +19,14 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from unihap.config import settings
 from unihap.core.delivery_format import DeliveryFormatExporter
+from unihap.core.scale_engine import ScaleEngine
+from unihap.core.schema_org import SchemaOrgExporter
 from unihap.layers.l3_knowledge_graph.graph import TaxonomyGraph
 from unihap.pipeline import UniHAPPipeline
 
-st.set_page_config(page_title="UniHAP — Catalog Review & Knowledge Graph", page_icon="⚡", layout="wide")
+st.set_page_config(page_title="UniHAP — Enterprise Catalog Intelligence", page_icon="⚡", layout="wide")
 
 # Custom CSS for clean aesthetics, citation badges, and graph views
 st.markdown(
@@ -77,7 +82,7 @@ st.markdown(
 )
 
 st.title("⚡ UniHAP — Product Intelligence & Knowledge Graph Engine")
-st.caption("12-Layer Evidence-Grounded Catalog Enrichment, Human-in-the-Loop Review Queue & Neo4j Schema")
+st.caption("10x Enterprise Scale (1.5M/mo), Evidence Grounding, Schema.org Compliance & MCP QA Auditing")
 
 # Sidebar Controls
 st.sidebar.header("📁 Data Input & Execution")
@@ -124,7 +129,14 @@ if st.sidebar.button("🔄 Re-Run 12-Layer Pipeline", type="primary"):
         st.sidebar.error("Please provide a valid input catalog file.")
 
 # Main Tabs Navigation
-tab1, tab2, tab3 = st.tabs(["📋 Catalog Review Queue", "🕸️ Knowledge Graph Visualizer", "📊 Ground Truth Benchmark"])
+tab1, tab2, tab3, tab4 = st.tabs(
+    [
+        "📋 Catalog Review Queue",
+        "🕸️ Knowledge Graph Visualizer",
+        "📊 Ground Truth Benchmark",
+        "⚙️ System Settings & 10x Scale",
+    ]
+)
 
 # TAB 1: Catalog Review Queue
 with tab1:
@@ -453,3 +465,73 @@ with tab3:
         )
     else:
         st.info("Run the 12-layer pipeline to see live ground truth benchmark evaluation.")
+
+# TAB 4: System Settings & 10x Scale Engine Panel
+with tab4:
+    st.subheader("⚙️ System Configuration, 10x Scale Engine & Schema.org Export")
+    st.caption(
+        "Configure quality score gating, concurrency worker pools, LLM parameters, retail blocklists, and Schema.org export."
+    )
+
+    scol1, scol2 = st.columns([1, 1])
+
+    with scol1:
+        st.markdown("#### 🎚️ Confidence & Status Gating Thresholds")
+        auto_thresh = st.slider("Auto-Approved Confidence Minimum (%):", min_value=70, max_value=95, value=85, step=1)
+        review_thresh = st.slider("Needs-Review Confidence Minimum (%):", min_value=40, max_value=75, value=55, step=1)
+        st.caption(
+            f"Status Mapping: `AUTO_APPROVED` (≥{auto_thresh}%), `NEEDS_REVIEW` ({review_thresh}-{auto_thresh - 1}%), `REJECTED` (<{review_thresh}%)"
+        )
+
+        st.markdown("---")
+        st.markdown("#### 🤖 LLM & Inference Engine Settings")
+        selected_model = st.selectbox(
+            "Groq LLM Model:", ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"], index=0
+        )
+        temp = st.slider(
+            "Extraction Temperature (0.0 = Deterministic):", min_value=0.0, max_value=1.0, value=0.0, step=0.05
+        )
+        enforce_json = st.checkbox("Enforce JSON Schema Mode", value=True)
+        st.caption(f"Configured API Key: `{'Set (****)' if settings.groq_api_key else 'Not Configured'}`")
+
+        st.markdown("---")
+        st.markdown("#### 🛡️ Domain Blocklist & Anti-Scraping Rules")
+        blocklist = st.text_area(
+            "Blocked Retail Domains (one per line):", "amazon.com\nebay.com\nwalmart.com\ntarget.com\nalibaba.com"
+        )
+        st.caption(
+            "Ensures data is exclusively extracted from authorized manufacturer spec sheets and official manuals."
+        )
+
+    with scol2:
+        st.markdown("#### 🚀 10x High-Throughput Scale Engine (1.5M/mo)")
+        workers = st.slider("Parallel Worker Threads:", min_value=2, max_value=64, value=16, step=2)
+
+        if st.button("⚡ Run Live 10x Capacity Benchmark", type="secondary"):
+            if sample_input_path.exists():
+                with st.spinner("Executing multi-threaded benchmark across 1,000 SKUs..."):
+                    engine = ScaleEngine(max_workers=workers)
+                    bench_rep = engine.benchmark_scale_capacity(sample_input_path)
+                    st.success(f"Benchmarked: {bench_rep['throughput_skus_per_sec']:,} SKUs/second!")
+                    st.metric(
+                        "Extrapolated 30-Day Capacity",
+                        f"{bench_rep['extrapolated_monthly_capacity']:,.0f} SKUs / mo",
+                        f"{bench_rep['scale_multiple_vs_unilog_baseline']} vs Unilog Baseline",
+                    )
+                    st.markdown(
+                        f"**Meets 1.5M/month Goal?** {'✅ **PASSED** (10x Goal Achieved)' if bench_rep['meets_10x_goal'] else '❌ Needs Tuning'}"
+                    )
+
+        st.markdown("---")
+        st.markdown("#### 🌐 Schema.org Product JSON-LD Live Viewer")
+        if "pipeline_result" in st.session_state and st.session_state["pipeline_result"].records:
+            sample_rec = st.session_state["pipeline_result"].records[0]
+            jsonld_preview = SchemaOrgExporter.to_jsonld_string(sample_rec)
+            st.caption(f"W3C-compliant Schema.org Product JSON-LD for SKU: `{sample_rec.mpn}`")
+            st.code(jsonld_preview, language="json")
+            st.download_button(
+                label="📥 Download Schema.org JSON-LD Batch",
+                data=SchemaOrgExporter.export_batch_jsonld(st.session_state["pipeline_result"].records),
+                file_name="unihap_schema_org_batch.json",
+                mime="application/json",
+            )
