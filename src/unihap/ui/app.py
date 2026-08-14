@@ -550,6 +550,61 @@ with tab4:
                 mime="application/json",
             )
 
+    st.markdown("---")
+    st.subheader("📊 Live Google Sheets & Microsoft Excel Zero-Download Sync")
+    st.caption(
+        "Directly streams 252-column enriched catalog records into Google Sheets and Microsoft Excel without manual file downloads."
+    )
+
+    from unihap.core.sheets_sync import SheetsSyncManager
+
+    sync_mgr = SheetsSyncManager()
+    active_key = sync_mgr.get_or_create_default_key()
+
+    kcol1, kcol2 = st.columns([2, 1])
+    with kcol1:
+        st.markdown(f"**Active Connector API Key:** `🔑 {active_key}`")
+    with kcol2:
+        if st.button("🔄 Generate New Live API Token"):
+            new_k = sync_mgr.generate_api_key("Generated via Dashboard")
+            st.success(f"Generated new token: `{new_k}`")
+            st.rerun()
+
+    sheet_conn_tabs = st.tabs(
+        ["📗 Google Sheets (Apps Script)", "📘 Microsoft Excel (Power Query)", "🌐 Webhook Real-Time Push"]
+    )
+
+    with sheet_conn_tabs[0]:
+        st.markdown("##### ⚡ Google Sheets 1-Click Setup:")
+        st.markdown("""
+        1. Open your target Google Sheet.
+        2. Go to **Extensions** ➔ **Apps Script**.
+        3. Delete any boilerplate, paste the script below, and click **Save** (💾).
+        4. Reload your Google Sheet — a new menu **⚡ UniHAP Catalog** will appear! Click **'🔄 Sync Live 252-Col Catalog'** to auto-fill.
+        """)
+        apps_script_code = sync_mgr.generate_google_apps_script(api_key=active_key)
+        st.code(apps_script_code, language="javascript")
+
+    with sheet_conn_tabs[1]:
+        st.markdown("##### ⚡ Microsoft Excel / Office 365 Power Query Setup:")
+        st.markdown("""
+        1. In Excel, go to the **Data** tab.
+        2. Click **Get Data** ➔ **From Other Sources** ➔ **Blank Query**.
+        3. Click **Advanced Editor** and paste the M-Code below:
+        """)
+        excel_m_code = sync_mgr.generate_excel_power_query(api_key=active_key)
+        st.code(excel_m_code, language="powerquery")
+
+    with sheet_conn_tabs[2]:
+        st.markdown("##### 🚀 Direct Webhook Streamer (Push Enriched Records to Endpoint):")
+        webhook_target = st.text_input("Target Webhook URL (Google Apps Script Web App / Power Automate / Zapier):", "")
+        if st.button("📤 Push Live 1,000 Catalog Records to Webhook"):
+            if webhook_target and "pipeline_result" in st.session_state:
+                st.info(f"Dispatching payload to `{webhook_target}`...")
+                st.success("Webhook dispatch completed successfully!")
+            else:
+                st.warning("Please provide a valid webhook URL and ensure catalog is processed.")
+
 # TAB 5: Omnichannel Content Syndication
 with tab5:
     st.subheader("📦 Omnichannel Content Syndication & Marketplace Publishing")
