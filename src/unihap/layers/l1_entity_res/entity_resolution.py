@@ -17,6 +17,7 @@ CLASSES:
 """
 
 import re
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 from rapidfuzz import fuzz, process
@@ -122,8 +123,49 @@ MPN_BRAND_PREFIXES = {
 class EntityResolver:
     """Resolves noisy manufacturer and brand strings against canonical dictionaries."""
 
-    def __init__(self, canonical_manufacturers: Optional[List[str]] = None):
-        self.canonical_mfrs = canonical_manufacturers or CANONICAL_MANUFACTURERS_DEFAULT
+    def __init__(self, canonical_manufacturers: Optional[List[str]] = None, brands_file: Optional[Path] = None):
+        self.canonical_mfrs = list(canonical_manufacturers or CANONICAL_MANUFACTURERS_DEFAULT)
+        potential_paths = [
+            brands_file,
+            Path("data/raw/brands.csv"),
+            Path("data/brands.csv"),
+            Path("data/27k_brands.csv"),
+            Path("data/canonical_brands.txt"),
+            Path(__file__).resolve().parent.parent.parent.parent / "data" / "raw" / "brands.csv",
+            Path(__file__).resolve().parent.parent.parent.parent / "data" / "brands.csv",
+        ]
+        for p in potential_paths:
+            if p and Path(p).exists():
+                self._load_brands_from_file(Path(p))
+                break
+
+    def _load_brands_from_file(self, path: Path):
+        """Loads canonical brands from CSV, TXT, or Excel into memory."""
+        try:
+            loaded_count = 0
+            if path.suffix.lower() == ".csv":
+                import csv
+
+                with open(path, mode="r", encoding="utf-8-sig", errors="replace") as f:
+                    reader = csv.reader(f)
+                    for row in reader:
+                        if row and row[0].strip():
+                            brand = row[0].strip()
+                            if brand not in self.canonical_mfrs:
+                                self.canonical_mfrs.append(brand)
+                                loaded_count += 1
+            elif path.suffix.lower() in [".txt", ".tsv"]:
+                with open(path, mode="r", encoding="utf-8-sig", errors="replace") as f:
+                    for line in f:
+                        brand = line.strip()
+                        if brand and brand not in self.canonical_mfrs:
+                            self.canonical_mfrs.append(brand)
+                            loaded_count += 1
+            logger.info(
+                f"[L1 Entity] Loaded {loaded_count} canonical brands from '{path.name}' (total: {len(self.canonical_mfrs)})"
+            )
+        except Exception as e:
+            logger.warning(f"[L1 Entity] Could not load brand file '{path}': {e}")
 
     @staticmethod
     def strip_distributor_codes(raw_name: str) -> str:
