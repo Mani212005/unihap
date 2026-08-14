@@ -193,6 +193,38 @@ def inspect(
 
 
 @app.command()
+def graph(
+    export_path: Path = typer.Option(
+        Path("data/knowledge_graph.cypher"), "--output", "-o", help="Path to write Neo4j Cypher file"
+    ),
+    sync: bool = typer.Option(
+        False, "--sync", help="Attempt direct sync to live Neo4j instance at bolt://localhost:7687"
+    ),
+    neo4j_uri: str = typer.Option("bolt://localhost:7687", "--uri", help="Neo4j bolt URI"),
+    neo4j_user: str = typer.Option("neo4j", "--user", help="Neo4j username"),
+    neo4j_password: str = typer.Option("password", "--password", help="Neo4j password"),
+):
+    """Export the catalog Knowledge Graph to Cypher or sync directly to Neo4j."""
+    from unihap.layers.l3_knowledge_graph.neo4j_exporter import Neo4jExporter
+
+    exporter = Neo4jExporter()
+    console.print(Panel.fit("[bold cyan]UniHAP Layer 3 — Neo4j Knowledge Graph Exporter[/bold cyan]"))
+
+    exporter.generate_cypher_script(export_path)
+    console.print(f"[green]Successfully exported Cypher script to: {export_path}[/green]")
+
+    if sync:
+        console.print(f"[yellow]Connecting to live Neo4j instance at {neo4j_uri}...[/yellow]")
+        success = exporter.sync_to_live_neo4j(uri=neo4j_uri, user=neo4j_user, password=neo4j_password)
+        if success:
+            console.print("[bold green]Knowledge Graph successfully synced to live Neo4j instance![/bold green]")
+        else:
+            console.print(
+                "[red]Live Neo4j sync skipped or failed (ensure Neo4j is running and 'neo4j' Python driver is installed).[/red]"
+            )
+
+
+@app.command()
 def curations():
     """List persistent active-learning human overrides."""
     pipeline = UniHAPPipeline()
