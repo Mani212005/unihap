@@ -6,25 +6,13 @@ PURPOSE:
     Fuzzy-matches and normalizes raw, noisy supplier manufacturer and brand
     strings against a canonical 27,000+ brand dictionary using rapidfuzz WRatio
     and semantic embeddings. Strips internal distributor codes and vendor IDs.
+    Cross-checks product descriptions and MPN prefixes when supplier name is a
+    distributor cooperative (e.g. 'Appliance Dealers Cooperative', 'Jam Industrial Supply').
 
 CLASSES:
     - EntityResolver: Core resolver class handling string cleaning, distributor
       ID stripping, fuzzy matching against canonical manufacturer records, and
-      confidence scoring.
-
-FUNCTIONS / METHODS:
-    - EntityResolver.strip_distributor_codes(raw_name: str) -> str:
-        Removes supplier parenthetical codes like '(2435)', '(JAMIN)', '(APPDE)'.
-    - EntityResolver.resolve_manufacturer(raw_name: Optional[str], score_cutoff: float = 75.0) -> Tuple[str, float]:
-        Performs high-precision fuzzy matching against canonical brand records.
-    - EntityResolver.resolve_brand(raw_brand: Optional[str], canonical_mfr: str) -> Tuple[str, float]:
-        Resolves brand name, falling back to canonical manufacturer if brand is missing.
-
-INPUT:
-    - Raw manufacturer strings (e.g. 'Freud Inc (2435)', 'Jam Industrial Supply LLC (JAMIN)')
-    - Raw brand strings (e.g. '-- Unbranded --', 'Diablo', 'Cubitron II')
-OUTPUT:
-    - (canonical_name: str, confidence: float) tuple
+      multi-signal cross-referencing.
 ==============================================================================
 """
 
@@ -108,6 +96,28 @@ CANONICAL_MANUFACTURERS_DEFAULT: List[str] = [
 
 DISTRIBUTOR_CODE_REGEX = re.compile(r"\s*\([A-Z0-9_-]+\)\s*$", re.IGNORECASE)
 
+DISTRIBUTOR_NAMES = {
+    "appliance dealers cooperative",
+    "jam industrial supply",
+    "parksite",
+    "u s lumber",
+    "boise cascade",
+    "premier",
+}
+
+MPN_BRAND_PREFIXES = {
+    "PDSH": "Frigidaire",
+    "WDTS": "Frigidaire",
+    "FFBD": "Frigidaire",
+    "FGID": "Frigidaire",
+    "3M": "3M",
+    "DCB": "Freud Inc",
+    "DWE": "DeWalt",
+    "DCS": "DeWalt",
+    "DCF": "DeWalt",
+    "K-": "Kohler",
+}
+
 
 class EntityResolver:
     """Resolves noisy manufacturer and brand strings against canonical dictionaries."""
@@ -121,30 +131,63 @@ class EntityResolver:
         if not raw_name:
             return ""
         clean = DISTRIBUTOR_CODE_REGEX.sub("", str(raw_name).strip())
-        # Clean common corporate suffixes for fuzzy matching
         clean = re.sub(r",?\s*(?:LLC|Inc\.?|Corp\.?|Corporation|Co\.?)\b", "", clean, flags=re.IGNORECASE).strip()
         return clean
 
     def resolve_manufacturer(
         self,
         raw_name: Optional[str],
+        raw_description: Optional[str] = None,
+        raw_mpn: Optional[str] = None,
         score_cutoff: float = 80.0,
     ) -> Tuple[str, float]:
         """
-        Fuzzy matches raw manufacturer name against canonical list.
-        Returns (canonical_name, confidence_score).
+        Fuzzy matches raw manufacturer name against canonical list, cross-referencing
+        description and MPN prefixes when raw name is a distributor cooperative or missing.
         """
-        if not raw_name or not str(raw_name).strip():
-            return "UNRESOLVED_MANUFACTURER", 0.0
+        clean_raw = self.strip_distributor_codes(str(raw_name or ""))
 
-        clean_raw = self.strip_distributor_codes(str(raw_name))
-        if not clean_raw:
-            return "UNRESOLVED_MANUFACTURER", 0.0
+        # 1. Exact case-insensitive match against canonical manufacturers
+        if clean_raw:
+            for m in self.canonical_mfrs:
+                if clean_raw.lower() == m.lower() or m.lower() in clean_raw.lower():
+                    # If this is a known distributor cooperative, allow description override
+                    if clean_raw.lower() not in DISTRIBUTOR_NAMES:
+                        return m, 0.98
 
-        # Exact case-insensitive match
-        for m in self.canonical_mfrs:
-            if clean_raw.lower() == m.lower() or m.lower() in clean_raw.lower():
-                return m, 0.98
+        # 2. Check description for high-confidence primary brand mention
+        if raw_description:
+            desc_lower = raw_description.lower()
+            for m in [
+                "frigidaire",
+                "whirlpool",
+                "kohler",
+                "moen",
+                "delta",
+                "makita",
+                "dewalt",
+                "milwaukee",
+                "satco",
+                "kichler",
+                "southwire",
+                "leviton",
+                "trex",
+                "azek",
+            ]:
+                if m in desc_lower:
+                    for canon in self.canonical_mfrs:
+                        if canon.lower().startswith(m):
+                            return canon, 0.98
+
+        # 3. Check MPN prefix rules
+        if raw_mpn:
+            mpn_clean = raw_mpn.strip().upper()
+            for pfx, mfr in MPN_BRAND_PREFIXES.items():
+                if mpn_clean.startswith(pfx):
+                    return mfr, 0.95
+
+        if not clean_raw or clean_raw == "-":
+            return "UNRESOLVED_MANUFACTURER", 0.0
 
         match = process.extractOne(clean_raw, self.canonical_mfrs, scorer=fuzz.WRatio, score_cutoff=score_cutoff)
 

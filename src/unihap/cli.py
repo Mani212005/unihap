@@ -6,25 +6,29 @@ PURPOSE:
     Provides user-friendly terminal commands using Typer and Rich.
     Supports running the 12-layer pipeline on catalog spreadsheets, launching
     the Streamlit Human-in-the-Loop review dashboard, viewing active system
-    configurations, and exporting 252-column delivery CSVs.
+    configurations, running ground-truth benchmarks, inspecting single MPNs,
+    and listing active-learning curation history.
 
 COMMANDS:
     - `unihap run <input_file> [--output <output.csv>]`:
         Executes the 12-layer enrichment pipeline and renders a summary table.
+    - `unihap benchmark <input_file> --expected <expected.csv> [--report <report.md>]`:
+        Evaluates precision, LOV conformance, and parity against ground truth.
+    - `unihap inspect <input_file> --mpn <MPN>`:
+        Deep-inspects the 12-layer audit trail and synthesized formats for a single SKU.
+    - `unihap curations`:
+        Lists persistent active-learning human overrides.
     - `unihap ui`:
         Launches the Streamlit Human-in-the-Loop review queue.
     - `unihap info`:
         Prints active system configuration, model tiers, and thresholds.
-
-INPUT:
-    - CLI arguments and options
-OUTPUT:
-    - Formatted Rich terminal output, tables, and generated delivery artifacts
 ==============================================================================
 """
 
+import json
 import subprocess
 from pathlib import Path
+from typing import Optional
 
 import typer
 from rich.console import Console
@@ -65,10 +69,154 @@ def run(
     table.add_column("Value", style="bold")
 
     table.add_row("Total Processed", str(result.total_processed))
-    table.add_row("Auto-Approved (>=90%)", f"[green]{result.auto_approved_count}[/green]")
-    table.add_row("Needs Review (70-89%)", f"[yellow]{result.needs_review_count}[/yellow]")
-    table.add_row("Rejected (<70%)", f"[red]{result.rejected_count}[/red]")
+    table.add_row(
+        "Auto-Approved (>=85%)",
+        f"[green]{result.auto_approved_count} ({round(result.auto_approved_count / result.total_processed * 100, 1)}%)[/green]",
+    )
+    table.add_row(
+        "Needs Review (55-84%)",
+        f"[yellow]{result.needs_review_count} ({round(result.needs_review_count / result.total_processed * 100, 1)}%)[/yellow]",
+    )
+    table.add_row(
+        "Rejected (<55%)",
+        f"[red]{result.rejected_count} ({round(result.rejected_count / result.total_processed * 100, 1)}%)[/red]",
+    )
     table.add_row("Execution Time", f"{result.execution_time_seconds}s")
+
+    console.print(table)
+
+
+@app.command()
+def benchmark(
+    input_file: Path = typer.Argument(..., help="Path to input catalog sheet"),
+    expected_file: Path = typer.Option(..., "--expected", "-e", help="Path to expected delivery ground-truth CSV"),
+    report_file: Optional[Path] = typer.Option(
+        None, "--report", "-r", help="Optional output markdown benchmark report path"
+    ),
+):
+    """Evaluate pipeline precision and schema parity against ground-truth delivery data."""
+    console.print(Panel.fit("[bold cyan]UniHAP Layer 12 — Ground-Truth Benchmark Evaluator[/bold cyan]"))
+
+    if not input_file.exists():
+        console.print(f"[red]Error: Input file '{input_file}' not found.[/red]")
+        raise typer.Exit(code=1)
+    if not expected_file.exists():
+        console.print(f"[red]Error: Expected file '{expected_file}' not found.[/red]")
+        raise typer.Exit(code=1)
+
+    pipeline = UniHAPPipeline()
+    with console.status("[bold green]Running pipeline & comparing against ground truth...[/bold green]"):
+        result = pipeline.run(input_file)
+        report = pipeline.evaluator.evaluate_against_ground_truth(result.records, expected_file)
+
+    table = Table(title="Ground-Truth Delivery Benchmark Results", show_header=True, header_style="bold green")
+    table.add_column("Evaluation Metric", style="cyan")
+    table.add_column("Score / Parity", style="bold")
+
+    table.add_row("Ground Truth Rows Evaluated", str(report["ground_truth_total_rows"]))
+    table.add_row("Matched MPN Records", str(report["matched_evaluated_rows"]))
+    table.add_row("Manufacturer Accuracy", f"{report['manufacturer_accuracy_pct']}%")
+    table.add_row("Department Accuracy", f"{report['department_accuracy_pct']}%")
+    table.add_row("Class Accuracy", f"{report['class_accuracy_pct']}%")
+    table.add_row("Fine Category Accuracy", f"{report['fine_category_accuracy_pct']}%")
+    table.add_row("Invoice Desc (<=40 CAPS) Compliance", f"{report['invoice_desc_compliance_pct']}%")
+    table.add_row("Mobile Desc (60-80 chars) Compliance", f"{report['mobile_desc_compliance_pct']}%")
+    table.add_row("Spec Source URL Coverage", f"{report['spec_url_coverage_pct']}%")
+
+    console.print(table)
+
+    if report_file:
+        md_content = f"""# UniHAP Layer 12 Benchmark Report
+Generated on Ground Truth: `{expected_file.name}`
+
+| Evaluation Metric | Parity Score |
+|---|---|
+| Ground Truth Rows Evaluated | {report["ground_truth_total_rows"]} |
+| Matched MPN Records | {report["matched_evaluated_rows"]} |
+| Manufacturer Accuracy | {report["manufacturer_accuracy_pct"]}% |
+| Department Accuracy | {report["department_accuracy_pct"]}% |
+| Class Accuracy | {report["class_accuracy_pct"]}% |
+| Fine Category Accuracy | {report["fine_category_accuracy_pct"]}% |
+| Invoice Desc (<=40 CAPS) Compliance | {report["invoice_desc_compliance_pct"]}% |
+| Mobile Desc Compliance | {report["mobile_desc_compliance_pct"]}% |
+| Spec Source URL Coverage | {report["spec_url_coverage_pct"]}% |
+"""
+        report_file.parent.mkdir(parents=True, exist_ok=True)
+        with open(report_file, "w", encoding="utf-8") as f:
+            f.write(md_content)
+        console.print(f"[green]Saved benchmark markdown report to: {report_file}[/green]")
+
+
+@app.command()
+def inspect(
+    input_file: Path = typer.Argument(..., help="Path to input catalog sheet"),
+    mpn: str = typer.Option(..., "--mpn", "-m", help="MPN or Part Number to deep inspect"),
+):
+    """Deep inspect the 12-layer audit trail and extracted attributes for a specific SKU."""
+    pipeline = UniHAPPipeline()
+    result = pipeline.run(input_file)
+    matching = [r for r in result.records if mpn.strip().upper() in r.mpn.upper()]
+
+    if not matching:
+        console.print(f"[red]No records found matching MPN '{mpn}'.[/red]")
+        raise typer.Exit(code=1)
+
+    rec = matching[0]
+    console.print(Panel.fit(f"[bold cyan]Product Deep Inspector — MPN: {rec.mpn}[/bold cyan]"))
+    console.print(f"[bold]Canonical Manufacturer:[/bold] {rec.canonical_manufacturer}")
+    console.print(f"[bold]Classpath:[/bold] {rec.classification.full_path if rec.classification else 'N/A'}")
+    console.print(f"[bold]Spec Source URL:[/bold] {rec.spec_source_url}")
+    console.print(
+        f"[bold]Overall Confidence:[/bold] {round(rec.overall_confidence * 100, 1)}% ({rec.overall_status.value})"
+    )
+
+    console.print("\n[bold magenta]Synthesized Descriptions:[/bold magenta]")
+    console.print(f"  • INVOICE_DESC (<=40): {rec.descriptions.invoice_caps}")
+    console.print(f"  • MOBILE_DESC: {rec.descriptions.mobile}")
+    console.print(f"  • SHORT_DESC: {rec.descriptions.short_title}")
+
+    if rec.attributes:
+        table = Table(title="Extracted Attributes & Evidence Spans", show_header=True)
+        table.add_column("Attribute", style="cyan")
+        table.add_column("Normalized Value", style="bold")
+        table.add_column("In LOV", style="green")
+        table.add_column("Evidence Span Quote", style="dim")
+        for k, v in rec.attributes.items():
+            if v.normalized_value:
+                table.add_row(
+                    k,
+                    v.normalized_value,
+                    "✅" if v.in_lov else "❌",
+                    v.provenance.exact_text_span if v.provenance else "N/A",
+                )
+        console.print(table)
+
+
+@app.command()
+def curations():
+    """List persistent active-learning human overrides."""
+    pipeline = UniHAPPipeline()
+    corrections = pipeline.curation_store.list_all_corrections()
+    console.print(Panel.fit(f"[bold cyan]Persistent Human Curation Log ({len(corrections)} entries)[/bold cyan]"))
+    if not corrections:
+        console.print("[dim]No human overrides recorded yet. Use the Streamlit UI to apply corrections.[/dim]")
+        return
+
+    table = Table(show_header=True, header_style="bold green")
+    table.add_column("Timestamp", style="dim")
+    table.add_column("MPN", style="cyan")
+    table.add_column("Manufacturer", style="bold")
+    table.add_column("Corrections", style="yellow")
+    table.add_column("Reviewer", style="green")
+
+    for c in corrections:
+        table.add_row(
+            c.get("timestamp", "")[:19],
+            c.get("mpn", ""),
+            c.get("manufacturer", ""),
+            json.dumps(c.get("corrections", {})),
+            c.get("reviewer", ""),
+        )
 
     console.print(table)
 

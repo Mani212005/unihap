@@ -44,6 +44,7 @@ from unihap.layers.l7_normalize import AttributeNormalizer
 from unihap.layers.l8_synthesis import DescriptionSynthesizer
 from unihap.layers.l9_validation import QualityValidator
 from unihap.layers.l10_hitl import ReviewQueueManager
+from unihap.layers.l10_hitl.curation_store import CurationStore
 from unihap.layers.l11_digital_assets import DigitalAssetManager
 from unihap.layers.l12_evaluation import BenchmarkEvaluator
 
@@ -63,6 +64,7 @@ class UniHAPPipeline:
         self.synthesizer = DescriptionSynthesizer()
         self.validator = QualityValidator()
         self.hitl_queue = ReviewQueueManager()
+        self.curation_store = CurationStore()
         self.asset_manager = DigitalAssetManager()
         self.evaluator = BenchmarkEvaluator()
 
@@ -71,7 +73,9 @@ class UniHAPPipeline:
         audit_trail: List[str] = []
 
         # L1: Entity Resolution
-        canonical_mfr, mfr_conf = self.entity_resolver.resolve_manufacturer(raw.raw_manufacturer)
+        canonical_mfr, mfr_conf = self.entity_resolver.resolve_manufacturer(
+            raw.raw_manufacturer, raw.raw_description, raw.raw_mpn
+        )
         canonical_brand, _ = self.entity_resolver.resolve_brand(raw.raw_brand, canonical_mfr)
         audit_trail.append(f"L1 Entity: Resolved '{raw.raw_manufacturer}' -> '{canonical_mfr}' (conf: {mfr_conf})")
 
@@ -156,6 +160,9 @@ class UniHAPPipeline:
             spec_sheet_pdf_urls=assets.get("pdfs", []),
             audit_trail=audit_trail,
         )
+
+        # L10 Active Learning Feedback Loop (apply previous human curation if available)
+        enriched = self.curation_store.apply_active_learning(enriched)
 
         # L9: Validation & Quality Scoring
         enriched = self.validator.validate_and_score(enriched)

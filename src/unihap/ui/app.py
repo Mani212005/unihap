@@ -254,13 +254,21 @@ if "pipeline_result" in st.session_state:
                     "Attribute to Correct:", list(target_rec.attributes.keys()) if target_rec.attributes else ["Finish"]
                 )
                 corr_val = st.text_input("New Corrected LOV Value:", "")
+                curator_name = st.text_input("Curator Name / ID:", "curator_admin")
                 if st.button("Apply Correction & Approve Record"):
                     if corr_val and "pipeline_instance" in st.session_state:
                         pl = st.session_state["pipeline_instance"]
                         pl.hitl_queue.add_to_queue(target_rec)
-                        updated = pl.hitl_queue.apply_human_correction(target_rec.row_id, {corr_attr: corr_val})
+                        pl.hitl_queue.apply_human_correction(target_rec.row_id, {corr_attr: corr_val})
+                        pl.curation_store.record_correction(
+                            row_id=target_rec.row_id,
+                            mpn=target_rec.mpn,
+                            manufacturer=target_rec.canonical_manufacturer,
+                            corrections={corr_attr: corr_val},
+                            reviewer=curator_name,
+                        )
                         st.success(
-                            f"Applied correction for Row {target_rec.row_id}: {corr_attr} -> {corr_val}. Status promoted to AUTO_APPROVED!"
+                            f"Applied and persisted correction for MPN '{target_rec.mpn}': {corr_attr} -> {corr_val}. Promoted to AUTO_APPROVED!"
                         )
                         st.rerun()
 
