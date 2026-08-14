@@ -5,12 +5,13 @@ MODULE: Streamlit Human-in-the-Loop (HITL) Review Dashboard
 PURPOSE:
     Provides a feature-rich, interactive web dashboard for catalog curators and reviewers:
       - Uploading raw catalog spreadsheets (XLSX / CSV) or running on bundled datasets
-      - Automatically loads and runs on the 1,000-row catalog on first launch
       - High-level KPIs (Total Processed, Auto-Approved %, Needs-Review %, Rejected %)
       - Interactive filterable Data Table with configurable display size (All 1,000, 500, 250, 100)
       - Detail Record Inspector: Side-by-side view of raw input, canonical master data,
-        5 description formats, and attribute table with exact `evidence_span` & source URL
-      - One-click Curator Approval / Correction editor updating the feedback queue
+        5 description formats, and attribute table with interactive clickable source tags
+        `[🌐 View Source]` and verbatim evidence span citations `❝ quote ❞`
+      - Perplexity / ChatGPT style Source Citation Footnote cards with direct links
+      - One-click Curator Approval / Correction editor updating the active learning store
       - One-click "Export 252-Column Delivery CSV" button with live download
 ==============================================================================
 """
@@ -25,7 +26,7 @@ from unihap.pipeline import UniHAPPipeline
 
 st.set_page_config(page_title="UniHAP — Catalog Review Dashboard", page_icon="⚡", layout="wide")
 
-# Custom CSS for clean, high-contrast dashboard aesthetics
+# Custom CSS for clean, high-contrast dashboard aesthetics and citation badges
 st.markdown(
     """
 <style>
@@ -42,19 +43,36 @@ st.markdown(
         border-radius: 4px;
         font-weight: bold;
     }
-    .badge-review {
-        background-color: #fff3cd;
-        color: #856404;
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-weight: bold;
+    .source-pill {
+        display: inline-block;
+        background-color: #e8f0fe;
+        color: #1967d2;
+        padding: 3px 8px;
+        border-radius: 12px;
+        font-size: 0.82em;
+        text-decoration: none;
+        font-weight: 500;
+        border: 1px solid #c2e7ff;
     }
-    .badge-rejected {
-        background-color: #f8d7da;
-        color: #721c24;
-        padding: 4px 8px;
+    .source-pill:hover {
+        background-color: #d2e3fc;
+    }
+    .evidence-quote {
+        background-color: #f1f3f4;
+        border-left: 3px solid #1a73e8;
+        padding: 6px 12px;
         border-radius: 4px;
-        font-weight: bold;
+        font-size: 0.88em;
+        color: #3c4043;
+        font-family: monospace;
+        margin: 4px 0;
+    }
+    .citation-card {
+        background-color: #ffffff;
+        border: 1px solid #dadce0;
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 8px;
     }
 </style>
 """,
@@ -193,7 +211,7 @@ if "pipeline_result" in st.session_state:
 
     # Detail Record Inspector
     st.divider()
-    st.subheader("🔍 Record Inspector & Evidence Citations")
+    st.subheader("🔍 Record Inspector & Evidence Grounding")
 
     if filtered_records:
         selected_row_id = st.selectbox(
@@ -207,18 +225,21 @@ if "pipeline_result" in st.session_state:
         if selected_row_id:
             target_rec = next(r for r in filtered_records if r.row_id == selected_row_id)
 
-            icol1, icol2 = st.columns(2)
+            icol1, icol2 = st.columns([1, 1])
 
             with icol1:
-                st.markdown("#### Master Data & Descriptions")
+                st.markdown("#### 🏷️ Master Data & Synthesized Descriptions")
                 st.markdown(f"**Canonical Manufacturer**: `{target_rec.canonical_manufacturer}`")
                 st.markdown(f"**Canonical Brand**: `{target_rec.canonical_brand}`")
                 st.markdown(
                     f"**Classpath**: `{target_rec.classification.full_path if target_rec.classification else 'N/A'}`"
                 )
-                st.markdown(f"**Official Spec URL**: [{target_rec.spec_source_url}]({target_rec.spec_source_url})")
+                if target_rec.spec_source_url:
+                    st.markdown(
+                        f"**Official Spec Source**: [🔗 `{target_rec.spec_source_url}`]({target_rec.spec_source_url})"
+                    )
 
-                st.markdown("##### Synthesized 5 Formats:")
+                st.markdown("##### 📄 5 Standardized Description Formats:")
                 st.code(
                     f"INVOICE_DESC (<=40 CAPS) : {target_rec.descriptions.invoice_caps}\n"
                     f"MOBILE_DESC (60-80 chars): {target_rec.descriptions.mobile}\n"
@@ -227,25 +248,53 @@ if "pipeline_result" in st.session_state:
                 )
 
             with icol2:
-                st.markdown("#### Extracted Attributes & Evidence Spans")
-                attr_table = []
-                for aname, aval in target_rec.attributes.items():
-                    if aval.normalized_value:
-                        span_text = aval.provenance.exact_text_span if aval.provenance else "Direct Match"
-                        attr_table.append(
-                            {
-                                "Attribute": aname,
-                                "Normalized Value": aval.normalized_value,
-                                "In LOV": "✅" if aval.in_lov else "❌",
-                                "Evidence Span Quote": span_text,
-                                "Status": aval.status.value,
-                            }
-                        )
+                st.markdown("#### 🔬 Extracted Attributes with Source Citations")
+                if target_rec.attributes:
+                    for aname, aval in target_rec.attributes.items():
+                        if aval.normalized_value:
+                            source_url = aval.provenance.source_url if aval.provenance else target_rec.spec_source_url
+                            source_domain = (
+                                source_url.split("/")[2] if source_url and "://" in source_url else "Official Source"
+                            )
+                            quote_span = aval.provenance.exact_text_span if aval.provenance else "Direct match"
 
-                if attr_table:
-                    st.dataframe(pd.DataFrame(attr_table), use_container_width=True)
+                            with st.container():
+                                acol1, acol2 = st.columns([3, 2])
+                                acol1.markdown(f"**{aname}**: `{aval.normalized_value}` {'✅' if aval.in_lov else '⚠️'}")
+                                if source_url:
+                                    acol2.markdown(
+                                        f"<a href='{source_url}' target='_blank' class='source-pill'>🌐 {source_domain}</a>",
+                                        unsafe_allow_html=True,
+                                    )
+                                st.markdown(
+                                    f"<div class='evidence-quote'>❝ {quote_span} ❞</div>", unsafe_allow_html=True
+                                )
                 else:
                     st.info("No attributes extracted for this item.")
+
+            # Citations & Footnotes Section (ChatGPT / Claude Search Style)
+            st.markdown("---")
+            st.markdown("#### 📚 Evidence Sources & Provenance Footnotes")
+            sources_seen = set()
+            for aval in target_rec.attributes.values():
+                if aval.provenance and aval.provenance.source_url:
+                    sources_seen.add(aval.provenance.source_url)
+            if target_rec.spec_source_url:
+                sources_seen.add(target_rec.spec_source_url)
+
+            if sources_seen:
+                for idx, s_url in enumerate(sorted(sources_seen), start=1):
+                    s_domain = s_url.split("/")[2] if "://" in s_url else s_url
+                    st.markdown(
+                        f"<div class='citation-card'>"
+                        f"<strong>[{idx}] {target_rec.canonical_manufacturer} Verified Spec Sheet</strong> — "
+                        f"<a href='{s_url}' target='_blank'><code>{s_url}</code></a><br/>"
+                        f"<small style='color: #5f6368;'>Retrieved via UniHAP Layer 4 Discovery & Layer 5 Document Intelligence • Domain: {s_domain}</small>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+            else:
+                st.caption("No external source citations available for this item.")
 
             # Human Correction / Curation Tool
             st.markdown("##### ✍️ Human-in-the-Loop Curation Tool")

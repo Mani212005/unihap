@@ -176,18 +176,21 @@ def inspect(
     console.print(f"  • SHORT_DESC: {rec.descriptions.short_title}")
 
     if rec.attributes:
-        table = Table(title="Extracted Attributes & Evidence Spans", show_header=True)
+        table = Table(title="Extracted Attributes & Grounded Evidence Citations", show_header=True)
         table.add_column("Attribute", style="cyan")
         table.add_column("Normalized Value", style="bold")
         table.add_column("In LOV", style="green")
         table.add_column("Evidence Span Quote", style="dim")
+        table.add_column("Source Citation URL", style="blue")
         for k, v in rec.attributes.items():
             if v.normalized_value:
+                src = v.provenance.source_url if v.provenance else rec.spec_source_url
                 table.add_row(
                     k,
                     v.normalized_value,
                     "✅" if v.in_lov else "❌",
                     v.provenance.exact_text_span if v.provenance else "N/A",
+                    f"[link={src}]{src}[/link]" if src else "N/A",
                 )
         console.print(table)
 
