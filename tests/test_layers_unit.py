@@ -152,11 +152,19 @@ def test_layer_4_blocklist_is_case_insensitive():
 
 
 @pytest.mark.asyncio
-async def test_layer_5_document_intelligence():
+async def test_layer_5_scrape_fails_closed_on_unreachable_source():
+    """Regression test for report.md P0-2: a scrape failure (unreachable domain, DNS
+    failure, non-200 response, timeout) must return None - never a fabricated spec
+    sheet - and must never be written to the cache, so a temporarily-unreachable page
+    is retried next run instead of returning stale fake content forever."""
     scraper = DocumentScraper()
-    md = await scraper.scrape_page_to_markdown("https://www.kohler.com/product/K-596-BL")
-    assert "Matte Black" in md
-    assert "1.8 GPM" in md
+    unreachable_url = "https://this-domain-absolutely-does-not-exist-xyz123.invalid/spec"
+
+    md = await scraper.scrape_page_to_markdown(unreachable_url)
+    assert md is None
+
+    cache_path = scraper._url_to_cache_path(unreachable_url)
+    assert not cache_path.exists(), "a failed scrape must never be written to the cache"
 
     vlm_res = scraper.process_scanned_image_vlm("sample_nameplate.jpg")
     assert vlm_res["vlm_status"] == "inspected"
