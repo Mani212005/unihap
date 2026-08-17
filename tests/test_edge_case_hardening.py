@@ -34,6 +34,26 @@ def test_ingest_latin1_encoding():
         temp_path.unlink(missing_ok=True)
 
 
+def test_ingest_utf16_encoding():
+    """Regression test for report.md P1-1: a UTF-16 CSV (e.g. Excel's "Unicode Text"
+    export) must be decoded correctly, not silently mis-decoded by the latin-1
+    fallback into a garbled header and blank rows."""
+    content = "MPN,Brand,Description\n12345,Möbel,Tisch & Stuhl\n"
+    with tempfile.NamedTemporaryFile("w", suffix=".csv", encoding="utf-16", delete=False) as f:
+        f.write(content)
+        temp_path = Path(f.name)
+
+    try:
+        ingestor = CatalogIngestor()
+        records = ingestor.parse_file(temp_path)
+        assert len(records) == 1
+        assert records[0].raw_mpn == "12345"
+        assert records[0].raw_brand == "Möbel"
+        assert records[0].raw_description == "Tisch & Stuhl"
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
 def test_punctuated_uom_normalization():
     """Verify L7 AttributeNormalizer standardizes punctuated UOMs like 'in.', 'ft.', 'g.p.m.'."""
     normalizer = AttributeNormalizer()
