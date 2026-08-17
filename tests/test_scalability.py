@@ -1,15 +1,8 @@
 import time
+import tracemalloc
 from pathlib import Path
 
 import pytest
-
-from unihap.core.batch_runner import ConcurrentBatchRunner
-from unihap.core.models import ProductRecord
-from unihap.layers.l0_ingest.ingest import CatalogIngestor
-from unihap.pipeline import UniHAPPipeline
-import time
-import tracemalloc
-from pathlib import Path
 
 from unihap.core.batch_runner import ConcurrentBatchRunner
 from unihap.core.models import ProductRecord
@@ -145,6 +138,7 @@ def test_scalability_10k():
     assert failed == 0
     assert progress_count == len(records)
 
+
 @pytest.mark.scalability
 def test_scalability_100k_memory():
     """Measure throughput and Python memory behavior on a 100K workload."""
@@ -191,6 +185,7 @@ def test_scalability_100k_memory():
     assert failed == 0
     assert progress_count == len(records)
 
+
 @pytest.mark.scalability
 def test_scalability_100k_throughput():
     """Measure 100K throughput without memory tracing overhead."""
@@ -223,6 +218,7 @@ def test_scalability_100k_throughput():
     assert successful == len(records)
     assert failed == 0
     assert progress_count == len(records)
+
 
 @pytest.mark.scalability
 def test_scalability_100k_repeated_runs():
@@ -292,3 +288,107 @@ def test_scalability_100k_repeated_runs():
     # We only require a basic stability bound.
     # The goal is to detect major degradation, not enforce an artificial benchmark.
     assert variation_pct < 20.0
+
+
+@pytest.mark.scalability
+def test_scalability_250k():
+    """Measure clean concurrent throughput on a 250K workload."""
+    base_records = load_base_records()
+
+    assert len(base_records) == 1000
+
+    records = generate_scaled_records(
+        base_records=base_records,
+        target_size=250_000,
+    )
+
+    assert len(records) == 250_000
+    assert len({record.row_id for record in records}) == 250_000
+
+    elapsed, throughput, successful, progress_count = (
+        run_scalability_benchmark(records)
+    )
+
+    failed = len(records) - successful
+
+    print("\n--- Scalability Test: 250K ---")
+    print(f"Input records:       {len(records)}")
+    print(f"Unique row IDs:      {len({record.row_id for record in records})}")
+    print(f"Successful records:  {successful}")
+    print(f"Failed records:      {failed}")
+    print(f"Wall time:           {elapsed:.3f}s")
+    print(f"Throughput:          {throughput:.2f} records/sec")
+    print(f"Progress callbacks:  {progress_count}")
+
+    assert successful == len(records)
+    assert failed == 0
+    assert progress_count == len(records)
+
+@pytest.mark.scalability
+def test_scalability_500k():
+    """Measure clean concurrent throughput on a 500K workload."""
+    base_records = load_base_records()
+
+    assert len(base_records) == 1000
+
+    records = generate_scaled_records(
+        base_records=base_records,
+        target_size=500_000,
+    )
+
+    assert len(records) == 500_000
+    assert len({record.row_id for record in records}) == 500_000
+
+    elapsed, throughput, successful, progress_count = (
+        run_scalability_benchmark(records)
+    )
+
+    failed = len(records) - successful
+
+    print("\n--- Scalability Test: 500K ---")
+    print(f"Input records:       {len(records)}")
+    print(f"Unique row IDs:      {len({record.row_id for record in records})}")
+    print(f"Successful records:  {successful}")
+    print(f"Failed records:      {failed}")
+    print(f"Wall time:           {elapsed:.3f}s")
+    print(f"Throughput:          {throughput:.2f} records/sec")
+    print(f"Progress callbacks:  {progress_count}")
+
+    assert successful == len(records)
+    assert failed == 0
+    assert progress_count == len(records)
+
+
+@pytest.mark.scalability
+def test_scalability_1m():
+    """Measure clean concurrent throughput on a 1M workload."""
+    base_records = load_base_records()
+
+    assert len(base_records) == 1000
+
+    records = generate_scaled_records(
+        base_records=base_records,
+        target_size=1_000_000,
+    )
+
+    assert len(records) == 1_000_000
+    assert len({record.row_id for record in records}) == 1_000_000
+
+    elapsed, throughput, successful, progress_count = (
+        run_scalability_benchmark(records)
+    )
+
+    failed = len(records) - successful
+
+    print("\n--- Scalability Test: 1M ---")
+    print(f"Input records:       {len(records)}")
+    print(f"Unique row IDs:      {len({record.row_id for record in records})}")
+    print(f"Successful records:  {successful}")
+    print(f"Failed records:      {failed}")
+    print(f"Wall time:           {elapsed:.3f}s")
+    print(f"Throughput:          {throughput:.2f} records/sec")
+    print(f"Progress callbacks:  {progress_count}")
+
+    assert successful == len(records)
+    assert failed == 0
+    assert progress_count == len(records)
