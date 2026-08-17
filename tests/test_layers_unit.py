@@ -69,6 +69,28 @@ def test_layer_1_entity_resolution():
     assert conf2 >= 0.90
 
 
+def test_layer_1_mpn_prefix_inference_is_correct_and_gated_below_auto_approve():
+    """Regression test for report.md P0-3: the hardcoded MPN_BRAND_PREFIXES table had
+    two verifiably wrong entries (PDSH/WDTS both mapped to "Frigidaire" when ground
+    truth says Rheem Manufacturing / Whirlpool Corporation respectively), and the
+    inference path had no independent source verification yet was trusted at 0.95
+    confidence - above the auto-approve bar. Confirms both are now correct AND that
+    MPN-prefix-only inference never reaches auto-approve confidence on its own."""
+    resolver = EntityResolver()
+
+    mfr, conf = resolver.resolve_manufacturer(
+        "-- Unbranded --", "PDSH4816AF Dishwasher SS - Display Only", "PDSH4816AF"
+    )
+    assert mfr == "Rheem Manufacturing"
+    assert conf < 0.85, "MPN-prefix inference must stay below the auto-approve threshold"
+
+    mfr2, conf2 = resolver.resolve_manufacturer(
+        "-- Unbranded --", "WDTS7024RZ Dishwasher SS - Display Only", "WDTS7024RZ"
+    )
+    assert mfr2 == "Whirlpool Corporation"
+    assert conf2 < 0.85, "MPN-prefix inference must stay below the auto-approve threshold"
+
+
 def test_layer_2_classification_funnel():
     classifier = ProductClassifier()
     # Plumbing
@@ -112,12 +134,37 @@ def test_layer_4_source_discovery_and_blocklist():
     assert "K-596-BL" in url
 
 
+def test_layer_4_blocklist_is_case_insensitive():
+    """Regression test for report.md P0-4: mixed/upper-case blocklisted domains must
+    still be rejected, not just their lowercase form."""
+    discoverer = SourceDiscoverer()
+
+    # Seed the domain cache directly with mixed-case and upper-case blocklisted
+    # domains, simulating what a live Wikidata lookup or a pre-populated cache
+    # entry could return before this fix.
+    discoverer.domain_cache["MixedCaseBrand"] = "Amazon.com"
+    discoverer.domain_cache["UpperCaseBrand"] = "AMAZON.COM"
+    discoverer.domain_cache["LowerCaseBrand"] = "amazon.com"
+
+    assert discoverer.find_product_url("MixedCaseBrand", "MPN-1") is None
+    assert discoverer.find_product_url("UpperCaseBrand", "MPN-2") is None
+    assert discoverer.find_product_url("LowerCaseBrand", "MPN-3") is None
+
+
 @pytest.mark.asyncio
-async def test_layer_5_document_intelligence():
+async def test_layer_5_scrape_fails_closed_on_unreachable_source():
+    """Regression test for report.md P0-2: a scrape failure (unreachable domain, DNS
+    failure, non-200 response, timeout) must return None - never a fabricated spec
+    sheet - and must never be written to the cache, so a temporarily-unreachable page
+    is retried next run instead of returning stale fake content forever."""
     scraper = DocumentScraper()
-    md = await scraper.scrape_page_to_markdown("https://www.kohler.com/product/K-596-BL")
-    assert "Matte Black" in md
-    assert "1.8 GPM" in md
+    unreachable_url = "https://this-domain-absolutely-does-not-exist-xyz123.invalid/spec"
+
+    md = await scraper.scrape_page_to_markdown(unreachable_url)
+    assert md is None
+
+    cache_path = scraper._url_to_cache_path(unreachable_url)
+    assert not cache_path.exists(), "a failed scrape must never be written to the cache"
 
     vlm_res = scraper.process_scanned_image_vlm("sample_nameplate.jpg")
     assert vlm_res["vlm_status"] == "inspected"
@@ -223,3 +270,26 @@ def test_layer_12_benchmark_evaluator():
     assert metrics["total_records"] == 1
     assert metrics["auto_approved_rate_pct"] == 100.0
     assert metrics["avg_lov_conformance_pct"] == 100.0
+
+
+def test_layer_12_evaluator_blank_ground_truth_manufacturer_is_not_a_match(tmp_path):
+    """Regression test for report.md P1-5: `"" in anything` is always True in Python,
+    so a blank ground-truth manufacturer field must never silently count as a
+    manufacturer match regardless of what the pipeline resolved."""
+    evaluator = BenchmarkEvaluator()
+    gt_csv = tmp_path / "ground_truth.csv"
+    gt_csv.write_text(
+        "Mfg_Part_Num,MANUFACTURER_NAME,Dept,Class,Fine\nTEST-MPN-1,,,,\n",
+        encoding="utf-8",
+    )
+
+    rec = EnrichedProductRecord(
+        row_id="1",
+        mpn="TEST-MPN-1",
+        canonical_manufacturer="Kohler",
+        overall_status=StatusTag.AUTO_APPROVED,
+        overall_confidence=0.95,
+    )
+    report = evaluator.evaluate_against_ground_truth([rec], gt_csv)
+    assert report["matched_evaluated_rows"] == 1
+    assert report["manufacturer_accuracy_pct"] == 0.0

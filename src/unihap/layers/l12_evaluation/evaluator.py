@@ -93,10 +93,14 @@ class BenchmarkEvaluator:
                 matched_count += 1
                 gt = gt_by_mpn[mpn_key]
 
-                # Check Manufacturer match
+                # Check Manufacturer match. `"" in anything` is always True in Python,
+                # so an empty expected value must never count as a match - otherwise a
+                # blank ground-truth MANUFACTURER_NAME/UNILOG_MANUFACTURER field would
+                # silently inflate manufacturer_accuracy_pct regardless of what the
+                # pipeline actually resolved.
                 expected_mfr = (gt.get("MANUFACTURER_NAME") or gt.get("UNILOG_MANUFACTURER") or "").strip().lower()
                 actual_mfr = r.canonical_manufacturer.strip().lower()
-                if expected_mfr in actual_mfr or actual_mfr in expected_mfr:
+                if expected_mfr and (expected_mfr in actual_mfr or actual_mfr in expected_mfr):
                     mfr_matches += 1
 
                 # Check Classpath levels

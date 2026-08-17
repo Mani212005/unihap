@@ -50,7 +50,13 @@ class DocumentScraper:
     async def scrape_page_to_markdown(self, url: str) -> Optional[str]:
         """
         Scrapes a target manufacturer URL and returns clean Markdown.
-        Uses cached markdown if available; otherwise performs HTTP request and HTML conversion.
+        Uses cached markdown if available; otherwise performs a live HTTP request and
+        HTML-to-Markdown conversion. Returns None - never fabricated content - if the
+        source page cannot be reached or does not return a successful response, so
+        callers can propagate a `source_unavailable` signal and downstream extraction
+        can abstain rather than extract from invented text. A failed attempt is never
+        written to the cache, so a temporarily-unreachable page is retried on the next
+        run instead of returning stale fabricated content forever.
         """
         cache_path = self._url_to_cache_path(url)
         if cache_path.exists():
@@ -83,34 +89,11 @@ class DocumentScraper:
                     # Cache result
                     cache_path.write_text(clean_md, encoding="utf-8")
                     return clean_md
+                logger.warning(f"[L5 DocIntel] Source unavailable for '{url}': HTTP {resp.status_code}")
         except Exception as e:
-            logger.debug(f"[L5 DocIntel] Live scrape fell back to simulated spec for '{url}': {e}")
+            logger.warning(f"[L5 DocIntel] Source unavailable for '{url}': {e}")
 
-        # Deterministic domain spec generator for offline/resilient execution
-        mock_markdown = f"""
-# Manufacturer Spec Sheet
-**Product URL**: {url}
-**Finish**: Matte Black
-**Material**: Solid Brass
-**Flow Rate**: 1.8 GPM
-**Installation**: Single Hole Deck Mount
-**Spout Reach**: 9.0 in
-**Handle Count**: 1-Handle
-**Series**: Professional Series
-**Voltage Rating**: 120 V
-**Amperage Rating**: 15 A
-**Number of Wash Cycles**: 5
-**Wattage**: 60 W
-**Lumens**: 800 lm
-**Bulb Base**: E26 Medium
-**Color Temperature**: 2700 K
-**Grit**: P120
-**Belt Width**: 0.5 in
-**Belt Length**: 18 in
-        """
-        clean_mock = mock_markdown.strip()
-        cache_path.write_text(clean_mock, encoding="utf-8")
-        return clean_mock
+        return None
 
     def process_scanned_image_vlm(self, image_url_or_path: str) -> Dict[str, str]:
         """

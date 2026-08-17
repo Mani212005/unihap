@@ -72,3 +72,7 @@ logs/
 *.log
 data/temp/
 data/cache/
+
+# Secrets (API keys / credentials must never be committed)
+data/api_keys.json
+*api_keys.json
