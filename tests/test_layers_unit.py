@@ -270,3 +270,26 @@ def test_layer_12_benchmark_evaluator():
     assert metrics["total_records"] == 1
     assert metrics["auto_approved_rate_pct"] == 100.0
     assert metrics["avg_lov_conformance_pct"] == 100.0
+
+
+def test_layer_12_evaluator_blank_ground_truth_manufacturer_is_not_a_match(tmp_path):
+    """Regression test for report.md P1-5: `"" in anything` is always True in Python,
+    so a blank ground-truth manufacturer field must never silently count as a
+    manufacturer match regardless of what the pipeline resolved."""
+    evaluator = BenchmarkEvaluator()
+    gt_csv = tmp_path / "ground_truth.csv"
+    gt_csv.write_text(
+        "Mfg_Part_Num,MANUFACTURER_NAME,Dept,Class,Fine\nTEST-MPN-1,,,,\n",
+        encoding="utf-8",
+    )
+
+    rec = EnrichedProductRecord(
+        row_id="1",
+        mpn="TEST-MPN-1",
+        canonical_manufacturer="Kohler",
+        overall_status=StatusTag.AUTO_APPROVED,
+        overall_confidence=0.95,
+    )
+    report = evaluator.evaluate_against_ground_truth([rec], gt_csv)
+    assert report["matched_evaluated_rows"] == 1
+    assert report["manufacturer_accuracy_pct"] == 0.0
