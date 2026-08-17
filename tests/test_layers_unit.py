@@ -112,6 +112,23 @@ def test_layer_4_source_discovery_and_blocklist():
     assert "K-596-BL" in url
 
 
+def test_layer_4_blocklist_is_case_insensitive():
+    """Regression test for report.md P0-4: mixed/upper-case blocklisted domains must
+    still be rejected, not just their lowercase form."""
+    discoverer = SourceDiscoverer()
+
+    # Seed the domain cache directly with mixed-case and upper-case blocklisted
+    # domains, simulating what a live Wikidata lookup or a pre-populated cache
+    # entry could return before this fix.
+    discoverer.domain_cache["MixedCaseBrand"] = "Amazon.com"
+    discoverer.domain_cache["UpperCaseBrand"] = "AMAZON.COM"
+    discoverer.domain_cache["LowerCaseBrand"] = "amazon.com"
+
+    assert discoverer.find_product_url("MixedCaseBrand", "MPN-1") is None
+    assert discoverer.find_product_url("UpperCaseBrand", "MPN-2") is None
+    assert discoverer.find_product_url("LowerCaseBrand", "MPN-3") is None
+
+
 @pytest.mark.asyncio
 async def test_layer_5_document_intelligence():
     scraper = DocumentScraper()
