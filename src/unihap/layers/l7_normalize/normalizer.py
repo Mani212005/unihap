@@ -102,10 +102,13 @@ class AttributeNormalizer:
             pattern = rf"(?<!\w){re.escape(frac)}(?!\w)"
             result = re.sub(pattern, dec, result)
 
-        # Normalize UOMs
+        # Normalize UOMs (handling punctuated units like in., ft., g.p.m.)
         for raw_uom, std_uom in self.uom_map.items():
             if raw_uom == '"':
                 result = re.sub(r'(\d+(?:\.\d+)?)\s*"', r"\1 in", result)
+            elif raw_uom.endswith("."):
+                pattern = rf"(?<!\S){re.escape(raw_uom)}(?=\s|$|[,\)])"
+                result = re.sub(pattern, std_uom, result, flags=re.IGNORECASE)
             else:
                 pattern = rf"\b{re.escape(raw_uom)}\b"
                 result = re.sub(pattern, std_uom, result, flags=re.IGNORECASE)

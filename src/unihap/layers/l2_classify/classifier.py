@@ -24,6 +24,7 @@ OUTPUT:
 """
 
 import json
+import re
 from typing import Dict, List, Optional
 
 from groq import Groq
@@ -385,13 +386,16 @@ Return valid JSON with format:
     ) -> Classpath:
         """Runs the 3-stage funnel to determine Classpath."""
         if not description:
-            return Classpath(
-                department="General",
-                category_class="Uncategorized",
-                fine_category="General Product",
-                stage="default_fallback",
-                confidence=0.10,
-            )
+            if raw_attrs:
+                description = " ".join([str(v) for v in raw_attrs.values() if v is not None])
+            else:
+                return Classpath(
+                    department="General",
+                    category_class="Uncategorized",
+                    fine_category="General Product",
+                    stage="default_fallback",
+                    confidence=0.10,
+                )
 
         desc_lower = description.lower()
 
@@ -401,10 +405,11 @@ Return valid JSON with format:
             extra_text = " ".join([str(v).lower() for v in raw_attrs.values() if v is not None])
         full_text = f"{desc_lower} {extra_text}".strip()
 
-        # Stage A: Deterministic Keyword Match
+        # Stage A: Deterministic Keyword Match (Word Boundaries)
         for item in self.taxonomy:
             for kw in item["keywords"]:
-                if kw in full_text:
+                pattern = rf"\b{re.escape(kw.lower())}\b"
+                if re.search(pattern, full_text):
                     logger.debug(f"[L2 Classify] Stage A match on keyword '{kw}'")
                     return Classpath(
                         department=item["dept"],
@@ -416,7 +421,7 @@ Return valid JSON with format:
                     )
 
         # Stage B: Semantic heuristics
-        if "deck" in full_text or "trex" in full_text or "timber" in full_text:
+        if "composite deck" in full_text or "trex" in full_text or "deck board" in full_text or "timbertech" in full_text:
             return Classpath(
                 department="Building Materials",
                 category_class="Decking & Railing",

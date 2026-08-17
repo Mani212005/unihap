@@ -79,7 +79,17 @@ class CatalogIngestor:
             if p.suffix.lower() in [".xlsx", ".xls"]:
                 df = pd.read_excel(p, engine="openpyxl")
             elif p.suffix.lower() == ".csv":
-                df = pd.read_csv(p)
+                encodings_to_try = ["utf-8-sig", "utf-8", "latin-1", "cp1252"]
+                df = None
+                last_err = None
+                for enc in encodings_to_try:
+                    try:
+                        df = pd.read_csv(p, encoding=enc)
+                        break
+                    except (UnicodeDecodeError, Exception) as err:
+                        last_err = err
+                if df is None:
+                    raise IngestError(f"Failed to parse CSV with standard encodings: {last_err}")
             else:
                 raise IngestError(f"Unsupported file format: {p.suffix}")
         except Exception as e:
