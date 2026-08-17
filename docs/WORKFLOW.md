@@ -97,12 +97,18 @@ UniHAP uses **`uv`** for fast and reproducible dependency management:
 git clone https://github.com/Mani212005/unihap.git
 cd unihap
 
-# 2. Sync all dependencies with uv
-uv sync
+# 2. Sync all dependencies with uv, including dev/test tooling (pytest, ruff, mypy)
+uv sync --extra dev
 
 # 3. Setup environment variables
 cp .env.example .env
 ```
+
+> `pytest` and the other dev tools are declared as an optional dependency group in
+> `pyproject.toml`, so a plain `uv sync` (without `--extra dev`) will not install them -
+> use `uv sync --extra dev` for a development/contributor setup. A plain `uv sync` is
+> sufficient if you only need to run the pipeline (`unihap run`, `unihap ui`), not the
+> test suite.
 
 ### Running Pipeline Commands via CLI
 
