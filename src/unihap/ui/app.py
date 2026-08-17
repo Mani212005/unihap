@@ -231,7 +231,7 @@ with tab1:
             )
 
         df_display = pd.DataFrame(table_rows)
-        st.dataframe(df_display, use_container_width=True, height=380)
+        st.dataframe(df_display, width="stretch", height=380)
 
         # Detail Record Inspector
         st.divider()
@@ -472,7 +472,7 @@ with tab3:
                     },
                 ]
             ),
-            use_container_width=True,
+            width="stretch",
         )
     else:
         st.info("Run the 12-layer pipeline to see live ground truth benchmark evaluation.")
@@ -649,7 +649,7 @@ with tab5:
                 pd.DataFrame(
                     list(amz_data["technical_specifications"].items()), columns=["Specification Attribute", "Value"]
                 ),
-                use_container_width=True,
+                width="stretch",
             )
             st.caption(f"**Backend Search Terms**: `{amz_data['generic_keywords']}`")
 
@@ -679,7 +679,7 @@ with tab5:
             st.markdown(f"📄 **CAD Drawing**: [`{b2b_data['cad_drawing_url']}`]({b2b_data['cad_drawing_url']})")
             st.markdown(f"⚠️ **Safety Data Sheet (SDS)**: [`{b2b_data['sds_sheet_url']}`]({b2b_data['sds_sheet_url']})")
             st.markdown("##### 252-Column Technical Triplets:")
-            st.dataframe(pd.DataFrame(b2b_data["technical_attribute_triplets"]), use_container_width=True)
+            st.dataframe(pd.DataFrame(b2b_data["technical_attribute_triplets"]), width="stretch")
 
         with ch_tabs[3]:
             d2c_data = ChannelSyndicator.to_d2c_shopify_payload(selected_rec)
