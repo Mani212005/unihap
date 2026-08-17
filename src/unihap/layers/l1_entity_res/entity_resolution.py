@@ -107,8 +107,8 @@ DISTRIBUTOR_NAMES = {
 }
 
 MPN_BRAND_PREFIXES = {
-    "PDSH": "Frigidaire",
-    "WDTS": "Frigidaire",
+    "PDSH": "Rheem Manufacturing",
+    "WDTS": "Whirlpool Corporation",
     "FFBD": "Frigidaire",
     "FGID": "Frigidaire",
     "3M": "3M",
@@ -232,12 +232,15 @@ class EntityResolver:
                         if canon.lower().startswith(m):
                             return canon, 0.98
 
-        # 3. Check MPN prefix rules
+        # 3. Check MPN prefix rules. This table is hand-curated and has no independent
+        # source verification (no Wikidata/manufacturer-site cross-check), so it is
+        # capped below the auto-approve threshold (currently 85%/90% depending on
+        # config) and routed to human review instead of being trusted outright.
         if raw_mpn:
             mpn_clean = raw_mpn.strip().upper()
             for pfx, mfr in MPN_BRAND_PREFIXES.items():
                 if mpn_clean.startswith(pfx):
-                    return mfr, 0.95
+                    return mfr, 0.75
 
         if not clean_raw or clean_raw == "-":
             return "UNRESOLVED_MANUFACTURER", 0.0

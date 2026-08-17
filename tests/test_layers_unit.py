@@ -69,6 +69,28 @@ def test_layer_1_entity_resolution():
     assert conf2 >= 0.90
 
 
+def test_layer_1_mpn_prefix_inference_is_correct_and_gated_below_auto_approve():
+    """Regression test for report.md P0-3: the hardcoded MPN_BRAND_PREFIXES table had
+    two verifiably wrong entries (PDSH/WDTS both mapped to "Frigidaire" when ground
+    truth says Rheem Manufacturing / Whirlpool Corporation respectively), and the
+    inference path had no independent source verification yet was trusted at 0.95
+    confidence - above the auto-approve bar. Confirms both are now correct AND that
+    MPN-prefix-only inference never reaches auto-approve confidence on its own."""
+    resolver = EntityResolver()
+
+    mfr, conf = resolver.resolve_manufacturer(
+        "-- Unbranded --", "PDSH4816AF Dishwasher SS - Display Only", "PDSH4816AF"
+    )
+    assert mfr == "Rheem Manufacturing"
+    assert conf < 0.85, "MPN-prefix inference must stay below the auto-approve threshold"
+
+    mfr2, conf2 = resolver.resolve_manufacturer(
+        "-- Unbranded --", "WDTS7024RZ Dishwasher SS - Display Only", "WDTS7024RZ"
+    )
+    assert mfr2 == "Whirlpool Corporation"
+    assert conf2 < 0.85, "MPN-prefix inference must stay below the auto-approve threshold"
+
+
 def test_layer_2_classification_funnel():
     classifier = ProductClassifier()
     # Plumbing
