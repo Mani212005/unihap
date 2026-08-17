@@ -14,7 +14,7 @@ UniHAP introduces a paradigm shift: **a 12-layer decoupled micro-architecture co
 ### Architectural Directives
 1. **Zero Hallucination Guarantee**: Every extracted product attribute MUST match an allowed List of Values (LOV) in the Knowledge Graph and MUST cite a verbatim `evidence_span` quote from source text. If missing, the engine MUST ABSTAIN (`status: ABSTAINED`) rather than guess.
 2. **Sub-Millisecond Deterministic Tier First**: Local regex, static dictionary lookups, and NetworkX graph traversals execute before invoking external LLM APIs (0ms cost, 0ms network latency).
-3. **100K+ Scalability**: Asynchronous concurrent batch execution (`ConcurrentBatchRunner`) achieves **>1,900 records/sec throughput** with flat memory usage ($<1.51\%$ throughput variation across $300,000$ records).
+3. **100K+ Scalability**: Asynchronous concurrent batch execution (`ConcurrentBatchRunner`) achieves **>1,900 records/sec throughput** with flat memory usage (<1.51% throughput variation across 300,000 records).
 4. **Omnichannel Syndication**: Standardized catalog payloads dynamically map to Amazon A9, Quick-Commerce, B2B Industrial, and Shopify D2C formats without re-processing source data.
 
 ---
@@ -28,28 +28,28 @@ UniHAP introduces a paradigm shift: **a 12-layer decoupled micro-architecture co
                                          ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                          LAYER 0: CATALOG INGESTION                             │
-│   Multi-Encoding Fallback (UTF-8-SIG ➔ Latin-1 ➔ CP1252) | Header Aliasing      │
-│   Placeholder Cleaning ('-- Unbranded --', 'N/A', 'NULL') ➔ Clean ProductRecords│
+│   Multi-Encoding Fallback (UTF-8-SIG -> Latin-1 -> CP1252) | Header Aliasing    │
+│   Placeholder Cleaning ('-- Unbranded --', 'N/A', 'NULL') -> Clean ProductRecords│
 └────────────────────────────────────────┬────────────────────────────────────────┘
                                          │
                                          ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                      LAYER 1: ENTITY RESOLUTION & BRANDS                        │
 │   Distributor Code Stripping | RapidFuzz WRatio | 27,000+ Canonical Brand DB    │
-│   Junk Brand Fallbacks ('Appliance Dealers Cooperative' ➔ 'Frigidaire')        │
+│   Junk Brand Fallbacks ('Appliance Dealers Cooperative' -> 'Frigidaire')        │
 └────────────────────────────────────────┬────────────────────────────────────────┘
                                          │
                                          ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                     LAYER 2: 3-STAGE TAXONOMY CLASSIFIER                        │
-│   Stage A: Regex Word-Boundary Keyword Funnel ➔ Stage B: Embedding Similarity   │
-│   Stage C: Groq LLaMA-3.3-70B Tie-Break ➔ 3-Tier Classpath Resolution           │
+│   Stage A: Regex Word-Boundary Keyword Funnel -> Stage B: Embedding Similarity   │
+│   Stage C: Groq LLaMA-3.3-70B Tie-Break -> 3-Tier Classpath Resolution           │
 └────────────────────────────────────────┬────────────────────────────────────────┘
                                          │
                                          ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                     LAYER 3: NETWORKX & NEO4J KNOWLEDGE GRAPH                   │
-│   Ontology Topology: Classpath ➔ Attribute ➔ AllowedValue ➔ CanonicalSynonym    │
+│   Ontology Topology: Classpath -> Attribute -> AllowedValue -> CanonicalSynonym  │
 │   Cypher DDL/DML Export | Live Bolt Driver Sync (bolt://localhost:7687)        │
 └────────────────────────────────────────┬────────────────────────────────────────┘
                                          │
@@ -70,7 +70,7 @@ UniHAP introduces a paradigm shift: **a 12-layer decoupled micro-architecture co
                                          ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │              LAYER 7: DETERMINISTIC UOM & FRACTION NORMALIZATION                │
-│   500+ UOM Abbreviations ('in.', 'gpm', 'dba') | 63 Fractions ('1-1/4' ➔ 1.25)  │
+│   500+ UOM Abbreviations ('in.', 'gpm', 'dba') | 63 Fractions ('1-1/4' -> 1.25)  │
 │   Fixed-Width Lookbehind Regex Guards to Prevent MPN Data Corruption            │
 └────────────────────────────────────────┬────────────────────────────────────────┘
                                          │
@@ -78,7 +78,7 @@ UniHAP introduces a paradigm shift: **a 12-layer decoupled micro-architecture co
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                LAYER 8 & 9: SYNTHESIS, VALIDATION & SCORING                      │
 │   Standard Title/Description Synthesis | Delivery Schema Parity Verification    │
-│   Confidence Scoring Engine (0.00 – 1.00) | Audit Log Generation               │
+│   Confidence Scoring Engine (0.00 - 1.00) | Audit Log Generation               │
 └────────────────────────────────────────┬────────────────────────────────────────┘
                                          │
                                          ▼
@@ -99,11 +99,11 @@ UniHAP introduces a paradigm shift: **a 12-layer decoupled micro-architecture co
 
 ### Layer 0: Ingest & Catalog Pre-flight Normalization (`l0_ingest`)
 - **Purpose**: Parses messy XLSX/CSV files with multi-encoding fallback (`utf-8-sig`, `latin-1`, `cp1252`).
-- **Logic**: Strips whitespace, nullifies junk placeholders (`-- Unbranded --`, `N/A`, `NULL`, `none`, `-`), standardizes column alias variations (`mfg_part_num`, `part_number`, `mpn` $\rightarrow$ `MPN`), and constructs standardized `ProductRecord` dataclasses.
+- **Logic**: Strips whitespace, nullifies junk placeholders (`-- Unbranded --`, `N/A`, `NULL`, `none`, `-`), standardizes column alias variations (`mfg_part_num`, `part_number`, `mpn` -> `MPN`), and constructs standardized `ProductRecord` dataclasses.
 
 ### Layer 1: Entity Resolution & Brand Normalization (`l1_entity_res`)
 - **Purpose**: Cleans noisy manufacturer/brand strings against a 27,000+ canonical brand dictionary.
-- **Logic**: Strips distributor vendor codes (`"Freud Inc (2435)"` $\rightarrow$ `"Freud Inc"`), resolves distributor cooperatives (`"Appliance Dealers Cooperative"` + MPN `"PDSH4816AF"` $\rightarrow$ `"Frigidaire"`), and applies RapidFuzz token matching.
+- **Logic**: Strips distributor vendor codes (`"Freud Inc (2435)"` -> `"Freud Inc"`), resolves distributor cooperatives (`"Appliance Dealers Cooperative"` + MPN `"PDSH4816AF"` -> `"Frigidaire"`), and applies RapidFuzz token matching.
 
 ### Layer 2: 3-Stage Taxonomy Classification Funnel (`l2_classify`)
 - **Purpose**: Classifies products into a 3-tier taxonomy (`Department > Class > Fine Category`).
@@ -132,8 +132,8 @@ UniHAP introduces a paradigm shift: **a 12-layer decoupled micro-architecture co
 ### Layer 7: Deterministic Unit of Measure & Fraction Normalization (`l7_normalize`)
 - **Purpose**: Standardizes UOMs, fractions, and numeric dimensions without LLM overhead.
 - **Lookup Tables**:
-  - 500+ UOM mappings (`in.` $\rightarrow$ `in`, `gpm` $\rightarrow$ `GPM`, `dba` $\rightarrow$ `dBA`).
-  - 63 fraction-to-decimal conversions (`1-1/4` $\rightarrow$ `1.25`).
+  - 500+ UOM mappings (`in.` -> `in`, `gpm` -> `GPM`, `dba` -> `dBA`).
+  - 63 fraction-to-decimal conversions (`1-1/4` -> `1.25`).
   - Fixed-width lookaround regex prevents mutating part numbers (`BCH-1-1/2` remains intact).
 
 ### Layer 8: Description & Title Synthesis (`l8_synthesis`)
@@ -143,7 +143,7 @@ UniHAP introduces a paradigm shift: **a 12-layer decoupled micro-architecture co
 - **Purpose**: Verifies delivery schema column parity, column counts, confidence thresholds, and generates audit logs.
 
 ### Layer 10: Human-in-the-Loop (HITL) Review Queue (`l10_hitl`)
-- **Purpose**: Routes low-confidence records ($<0.70$) to a Streamlit UI, appending human overrides to `data/curated_feedback.jsonl` for active learning.
+- **Purpose**: Routes low-confidence records (<0.70) to a Streamlit UI, appending human overrides to `data/curated_feedback.jsonl` for active learning.
 
 ### Layer 11: Digital Asset Intelligence (`l11_digital_assets`)
 - **Purpose**: Validates product image URLs (HTTP 200, MIME type `image/jpeg`, `image/png`, `image/webp`) and spec sheet PDFs.
