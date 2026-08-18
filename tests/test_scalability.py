@@ -285,8 +285,6 @@ def test_scalability_100k_repeated_runs():
     print(f"Maximum throughput:  {max_throughput:.2f} records/sec")
     print(f"Throughput variation:{variation_pct:.2f}%")
 
-    # We only require a basic stability bound.
-    # The goal is to detect major degradation, not enforce an artificial benchmark.
     assert variation_pct < 20.0
 
 
@@ -323,6 +321,7 @@ def test_scalability_250k():
     assert successful == len(records)
     assert failed == 0
     assert progress_count == len(records)
+
 
 @pytest.mark.scalability
 def test_scalability_500k():

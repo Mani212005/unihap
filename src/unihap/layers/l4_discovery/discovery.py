@@ -149,7 +149,7 @@ class SourceDiscoverer:
                                 if "P856" in claims:
                                     site_val = claims["P856"][0]["mainsnak"]["datavalue"]["value"]
                                     parsed = urllib.parse.urlparse(site_val)
-                                    wiki_domain = parsed.netloc.replace("www.", "")
+                                    wiki_domain = parsed.netloc.replace("www.", "").lower()
                                     if wiki_domain and wiki_domain not in BLOCKLISTED_DOMAINS:
                                         domain = wiki_domain
             except Exception as e:
@@ -168,9 +168,11 @@ class SourceDiscoverer:
         if not domain:
             return None
 
-        # Check blocklist
+        # Check blocklist (case-insensitive: domains may arrive mixed-case from
+        # cached entries or live Wikidata lookups, and BLOCKLISTED_DOMAINS is lowercase)
+        domain_lower = domain.lower()
         for blocked in BLOCKLISTED_DOMAINS:
-            if blocked in domain:
+            if blocked in domain_lower:
                 logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
                 return None
 

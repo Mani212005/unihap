@@ -107,8 +107,8 @@ DISTRIBUTOR_NAMES = {
 }
 
 MPN_BRAND_PREFIXES = {
-    "PDSH": "Frigidaire",
-    "WDTS": "Frigidaire",
+    "PDSH": "Rheem Manufacturing",
+    "WDTS": "Whirlpool Corporation",
     "FFBD": "Frigidaire",
     "FGID": "Frigidaire",
     "3M": "3M",
@@ -143,24 +143,35 @@ class EntityResolver:
         """Loads canonical brands from CSV, TXT, or Excel into memory."""
         try:
             loaded_count = 0
+            encodings = ["utf-8-sig", "utf-8", "latin-1", "cp1252"]
+            lines = None
+            for enc in encodings:
+                try:
+                    with open(path, mode="r", encoding=enc) as f:
+                        lines = [line.strip() for line in f if line.strip()]
+                    break
+                except UnicodeDecodeError:
+                    continue
+
+            if lines is None:
+                with open(path, mode="r", encoding="utf-8-sig", errors="replace") as f:
+                    lines = [line.strip() for line in f if line.strip()]
+
             if path.suffix.lower() == ".csv":
                 import csv
 
-                with open(path, mode="r", encoding="utf-8-sig", errors="replace") as f:
-                    reader = csv.reader(f)
-                    for row in reader:
-                        if row and row[0].strip():
-                            brand = row[0].strip()
-                            if brand not in self.canonical_mfrs:
-                                self.canonical_mfrs.append(brand)
-                                loaded_count += 1
-            elif path.suffix.lower() in [".txt", ".tsv"]:
-                with open(path, mode="r", encoding="utf-8-sig", errors="replace") as f:
-                    for line in f:
-                        brand = line.strip()
-                        if brand and brand not in self.canonical_mfrs:
+                for line in lines:
+                    row = next(csv.reader([line]), None)
+                    if row and row[0].strip():
+                        brand = row[0].strip()
+                        if brand not in self.canonical_mfrs:
                             self.canonical_mfrs.append(brand)
                             loaded_count += 1
+            elif path.suffix.lower() in [".txt", ".tsv"]:
+                for brand in lines:
+                    if brand and brand not in self.canonical_mfrs:
+                        self.canonical_mfrs.append(brand)
+                        loaded_count += 1
             logger.info(
                 f"[L1 Entity] Loaded {loaded_count} canonical brands from '{path.name}' (total: {len(self.canonical_mfrs)})"
             )
@@ -221,12 +232,15 @@ class EntityResolver:
                         if canon.lower().startswith(m):
                             return canon, 0.98
 
-        # 3. Check MPN prefix rules
+        # 3. Check MPN prefix rules. This table is hand-curated and has no independent
+        # source verification (no Wikidata/manufacturer-site cross-check), so it is
+        # capped below the auto-approve threshold (currently 85%/90% depending on
+        # config) and routed to human review instead of being trusted outright.
         if raw_mpn:
             mpn_clean = raw_mpn.strip().upper()
             for pfx, mfr in MPN_BRAND_PREFIXES.items():
                 if mpn_clean.startswith(pfx):
-                    return mfr, 0.95
+                    return mfr, 0.75
 
         if not clean_raw or clean_raw == "-":
             return "UNRESOLVED_MANUFACTURER", 0.0

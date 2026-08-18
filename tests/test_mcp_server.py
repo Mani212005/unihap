@@ -37,7 +37,10 @@ def test_mcp_server_search_and_product_detail():
     # Test tool detail
     detail_res = server.execute_tool("unihap_get_product_detail", {"identifier": "PDSH4816AF"})
     assert detail_res["mpn"] == "PDSH4816AF"
-    assert detail_res["canonical_manufacturer"] == "Frigidaire"
+    # PDSH4816AF is a Rheem-manufactured dishwasher per the ground truth (report.md
+    # P0-3); this used to assert "Frigidaire" only because MPN_BRAND_PREFIXES had that
+    # entry wrong.
+    assert detail_res["canonical_manufacturer"] == "Rheem Manufacturing"
     assert "invoice_caps" in detail_res["descriptions"]
 
     # Test tool evidence inspection
