@@ -265,8 +265,67 @@ class UniHAPMCPServer:
             },
         ]
 
+    def _validate_arguments(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Validates and coerces `arguments` against the named tool's declared JSON schema
+        before dispatch.
+
+        Without this, a malformed argument (e.g. `limit` sent as a non-numeric string)
+        reaches the handler directly and raises an uncaught `TypeError` deep inside it
+        (report.md P1-C), a required argument silently defaults to `""` and gets persisted
+        as a corrupted correction while reporting success (report.md P1-B), and a declared
+        `enum` constraint is never actually enforced at runtime (report.md P2-C). Raises
+        `ValueError` with a clear, tool-scoped message on any violation, which the caller
+        turns into a tool-level error response rather than letting the exception crash the
+        request or fall through to a generic transport-level error.
+        """
+        schema = next(
+            (t["inputSchema"] for t in self.get_tool_definitions() if t["name"] == tool_name),
+            None,
+        )
+        if schema is None:
+            return arguments
+
+        properties: Dict[str, Any] = schema.get("properties", {})
+        validated: Dict[str, Any] = dict(arguments)
+
+        for key, value in arguments.items():
+            prop_schema = properties.get(key)
+            if prop_schema is None or value is None:
+                continue
+
+            expected_type = prop_schema.get("type")
+            if expected_type == "integer":
+                if isinstance(value, bool):
+                    raise ValueError(f"Tool '{tool_name}' argument '{key}' must be an integer, got a boolean")
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    raise ValueError(
+                        f"Tool '{tool_name}' argument '{key}' must be an integer, got {value!r}"
+                    ) from None
+            elif expected_type == "string" and not isinstance(value, str):
+                raise ValueError(f"Tool '{tool_name}' argument '{key}' must be a string, got {value!r}")
+
+            enum_values = prop_schema.get("enum")
+            if enum_values is not None and value not in enum_values:
+                raise ValueError(
+                    f"Tool '{tool_name}' argument '{key}' must be one of {enum_values}, got {value!r}"
+                )
+
+            validated[key] = value
+
+        for required_key in schema.get("required", []):
+            value = validated.get(required_key)
+            if value is None or (isinstance(value, str) and not value.strip()):
+                raise ValueError(f"Tool '{tool_name}' requires a non-empty '{required_key}' argument")
+
+        return validated
+
     def execute_tool(self, name: str, arguments: Dict[str, Any]) -> Any:
-        """Dispatches tool execution."""
+        """Dispatches tool execution after validating/coercing `arguments` against the
+        tool's declared JSON schema (see `_validate_arguments`)."""
+        arguments = self._validate_arguments(name, arguments)
         if name == "unihap_search_products":
             return self.search_products(
                 query=arguments.get("query", ""),
@@ -296,6 +355,11 @@ class UniHAPMCPServer:
             line = line.strip()
             if not line:
                 continue
+            # Defined before parsing so a failure while parsing/handling the request still
+            # reports the caller's real request id instead of always hardcoding null
+            # (report.md P1-A) - a real JSON-RPC client matches responses to pending
+            # requests by id, so a lost id manifests as a hung/leaked request on error.
+            req_id = None
             try:
                 request = json.loads(line)
                 req_id = request.get("id")
@@ -311,11 +375,25 @@ class UniHAPMCPServer:
                     params = request.get("params", {})
                     tool_name = params.get("name")
                     arguments = params.get("arguments", {})
-                    tool_res = self.execute_tool(tool_name, arguments)
+                    try:
+                        tool_res = self.execute_tool(tool_name, arguments)
+                    except ValueError as tool_err:
+                        # A validation failure (bad/missing argument, unknown tool) or a
+                        # tool's own "not found"-style result is a tool-level error, not a
+                        # transport-level JSON-RPC failure - report it via `isError` inside
+                        # `result` (per the MCP spec's CallToolResult.isError) so a
+                        # programmatic client can check a boolean instead of string-sniffing
+                        # response text (report.md P2-B), while still returning a normal,
+                        # correctly-`id`-matched JSON-RPC response rather than crashing.
+                        tool_res = {"error": str(tool_err)}
+                    is_error = isinstance(tool_res, dict) and "error" in tool_res
                     response = {
                         "jsonrpc": "2.0",
                         "id": req_id,
-                        "result": {"content": [{"type": "text", "text": json.dumps(tool_res, indent=2)}]},
+                        "result": {
+                            "content": [{"type": "text", "text": json.dumps(tool_res, indent=2)}],
+                            "isError": is_error,
+                        },
                     }
                 elif method == "initialize":
                     response = {
@@ -339,7 +417,7 @@ class UniHAPMCPServer:
             except Exception as e:
                 err_resp = {
                     "jsonrpc": "2.0",
-                    "id": None,
+                    "id": req_id,
                     "error": {"code": -32603, "message": f"Internal MCP error: {str(e)}"},
                 }
                 sys.stdout.write(json.dumps(err_resp) + "\n")
