@@ -31,17 +31,23 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
 from unihap.config import settings
+from unihap.core.logging import console
 from unihap.pipeline import UniHAPPipeline
 
 app = typer.Typer(
     name="unihap", help="UniHAP — Enterprise Product Intelligence & Attribute Enrichment Pipeline", add_completion=False
 )
-console = Console()
+# Reuses the single stderr-bound Console already established in core/logging.py, rather
+# than a second, unguarded stdout-bound instance. commit 6e5eae4 fixed exactly this bug
+# class (Rich output leaking onto stdout and corrupting the MCP server's JSON-RPC
+# stream) for logging output; this file had a second, separate Console() instance that
+# was not covered by that fix - any future `console.print(...)` added inside the `mcp()`
+# command, or any code that imported `cli.console` for user feedback, would have silently
+# reintroduced it (report.md P2-D).
 
 
 @app.command()
@@ -64,6 +70,14 @@ def run(
     with console.status("[bold green]Executing 12-layer pipeline...[/bold green]"):
         result = pipeline.run(input_file, output_delivery_csv=output_file)
 
+    def _pct(count: int) -> str:
+        # A header-only/empty catalog (0 valid rows ingested) is a realistic input, not
+        # an adversarial one - previously this crashed with an unhandled ZeroDivisionError
+        # instead of reporting a clean result (report.md P1-G).
+        if result.total_processed == 0:
+            return "N/A"
+        return f"{round(count / result.total_processed * 100, 1)}%"
+
     table = Table(title="Pipeline Execution Summary", show_header=True, header_style="bold magenta")
     table.add_column("Metric", style="dim")
     table.add_column("Value", style="bold")
@@ -71,15 +85,15 @@ def run(
     table.add_row("Total Processed", str(result.total_processed))
     table.add_row(
         "Auto-Approved (>=85%)",
-        f"[green]{result.auto_approved_count} ({round(result.auto_approved_count / result.total_processed * 100, 1)}%)[/green]",
+        f"[green]{result.auto_approved_count} ({_pct(result.auto_approved_count)})[/green]",
     )
     table.add_row(
         "Needs Review (55-84%)",
-        f"[yellow]{result.needs_review_count} ({round(result.needs_review_count / result.total_processed * 100, 1)}%)[/yellow]",
+        f"[yellow]{result.needs_review_count} ({_pct(result.needs_review_count)})[/yellow]",
     )
     table.add_row(
         "Rejected (<55%)",
-        f"[red]{result.rejected_count} ({round(result.rejected_count / result.total_processed * 100, 1)}%)[/red]",
+        f"[red]{result.rejected_count} ({_pct(result.rejected_count)})[/red]",
     )
     table.add_row("Execution Time", f"{result.execution_time_seconds}s")
 
