@@ -9,8 +9,10 @@ PURPOSE:
 
 import tempfile
 from pathlib import Path
+import openpyxl
 import pytest
 
+from unihap.core.exceptions import IngestError
 from unihap.layers.l0_ingest.ingest import CatalogIngestor
 from unihap.layers.l1_entity_res.entity_resolution import EntityResolver
 from unihap.layers.l2_classify.classifier import ProductClassifier
@@ -75,6 +77,91 @@ def test_classifier_word_boundaries_and_null_description():
     cp2 = classifier.classify(description=None, raw_attrs={"Category": "Kitchen Faucet", "Brand": "Moen"})
     assert cp2.department == "Plumbing"
     assert cp2.category_class == "Faucets"
+
+
+def _write_xlsx(rows) -> Path:
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in rows:
+        ws.append(row)
+    with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as f:
+        temp_path = Path(f.name)
+    wb.save(temp_path)
+    return temp_path
+
+
+def test_ingest_xlsx_merged_title_cell_recovers_real_header():
+    """Regression test for report.md P0-F: a merged title cell above the real header row
+    (a common supplier XLSX pattern) must not silently shift the real header and data rows
+    into garbage - the ingestor must locate and use the real header row."""
+    temp_path = _write_xlsx(
+        [
+            ["Q1 2026 Catalog Export", None, None, None],
+            ["MPN", "Manufacturer", "Brand", "Description"],
+            ["ABC123", "Kohler", "Kohler", "Kitchen Faucet"],
+            ["XYZ789", "Moen", "Moen", "Bath Faucet"],
+        ]
+    )
+    # Simulate the merged cell: only A1 is populated in the sheet, matching how Excel
+    # stores a merged range (the other cells in the range are genuinely empty).
+    wb = openpyxl.load_workbook(temp_path)
+    wb.active.merge_cells("A1:D1")
+    wb.save(temp_path)
+
+    try:
+        records = CatalogIngestor().parse_file(temp_path)
+        assert len(records) == 2
+        assert records[0].raw_mpn == "ABC123"
+        assert records[0].raw_manufacturer == "Kohler"
+        assert records[0].raw_description == "Kitchen Faucet"
+        assert records[1].raw_mpn == "XYZ789"
+        assert records[1].raw_manufacturer == "Moen"
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def test_ingest_xlsx_without_merged_header_is_unaffected():
+    """A normal XLSX with a real header in row 0 must parse exactly as before - the
+    merged-header recovery path must not change behavior for the common case."""
+    temp_path = _write_xlsx(
+        [
+            ["MPN", "Manufacturer", "Brand", "Description"],
+            ["ABC123", "Kohler", "Kohler", "Kitchen Faucet"],
+        ]
+    )
+    try:
+        records = CatalogIngestor().parse_file(temp_path)
+        assert len(records) == 1
+        assert records[0].raw_mpn == "ABC123"
+        assert records[0].raw_manufacturer == "Kohler"
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def test_ingest_xlsx_no_recoverable_header_raises_ingest_error():
+    """When no plausible header row can be located within the lookahead window (e.g. a
+    merged title followed by sparse, non-tabular rows), the ingestor must raise
+    IngestError instead of silently proceeding with misaligned garbage data."""
+    temp_path = _write_xlsx(
+        [
+            ["Totally Malformed Title With No Real Header Below", None, None, None],
+            ["note-a", None, None, None],
+            [None, "note-b", None, None],
+            [None, None, "note-c", None],
+            [None, None, None, "note-d"],
+            ["note-a2", None, None, None],
+            [None, "note-b2", None, None],
+        ]
+    )
+    wb = openpyxl.load_workbook(temp_path)
+    wb.active.merge_cells("A1:D1")
+    wb.save(temp_path)
+
+    try:
+        with pytest.raises(IngestError):
+            CatalogIngestor().parse_file(temp_path)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def test_entity_resolver_latin1_brand_file():

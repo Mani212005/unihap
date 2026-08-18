@@ -56,6 +56,61 @@ class CatalogIngestor:
     """Ingests and cleans raw XLSX/CSV catalog sheets."""
 
     @staticmethod
+    def _read_xlsx_with_header_recovery(p: Path) -> pd.DataFrame:
+        """
+        Reads an XLSX sheet, detecting and recovering from a merged title cell or other
+        non-header first row.
+
+        A plain `pd.read_excel(p, header=0)` trusts row 0 to be the header unconditionally.
+        A merged title cell spanning the sheet's width (e.g. "Q1 2026 Catalog Export") only
+        populates its own first cell in the underlying XLSX; every other column in that row
+        is empty, so pandas renders them as "Unnamed: N" and silently treats the *real*
+        header row (and every data row after it) as data - every field ends up misaligned
+        under nonsense column names with no exception or warning (report.md P0-F).
+
+        Detects that degenerate shape (a majority of columns unnamed) and, if found, scans
+        the next few raw rows for the first one that is actually mostly filled - i.e. a real
+        header row - and re-reads using that row as the header. If no such row is found
+        within the lookahead window, raises `IngestError` rather than silently proceeding
+        with corrupted data.
+        """
+        df = pd.read_excel(p, engine="openpyxl")
+        if df.empty or df.columns.empty:
+            return df
+
+        unnamed_count = sum(1 for c in df.columns if str(c).startswith("Unnamed:"))
+        if unnamed_count <= len(df.columns) // 2:
+            return df
+
+        lookahead = 10
+        raw = pd.read_excel(p, engine="openpyxl", header=None, nrows=lookahead)
+        header_row_idx: Optional[int] = None
+        for i in range(min(lookahead, len(raw))):
+            row = raw.iloc[i]
+            # A real header row should have almost every column filled; a merged title row
+            # (or any other spurious first row) leaves all but its first cell empty.
+            if row.notna().sum() >= max(2, len(row) - 1):
+                header_row_idx = i
+                break
+
+        if header_row_idx is None or header_row_idx == 0:
+            raise IngestError(
+                f"Could not locate a valid header row in '{p.name}' within the first "
+                f"{lookahead} rows - the first row may be a merged title cell, or the sheet "
+                "may be missing column headers entirely. Ensure the header row (e.g. MPN, "
+                "Manufacturer, Description) is not preceded by a merged/title row."
+            )
+
+        recovered = pd.read_excel(p, engine="openpyxl", header=header_row_idx)
+        recovered_unnamed = sum(1 for c in recovered.columns if str(c).startswith("Unnamed:"))
+        if not recovered.columns.empty and recovered_unnamed > len(recovered.columns) // 2:
+            raise IngestError(
+                f"Header recovery for '{p.name}' still produced mostly unlabeled columns after "
+                f"retrying at row {header_row_idx} - refusing to silently ingest garbage data."
+            )
+        return recovered
+
+    @staticmethod
     def clean_cell_value(val: any) -> any:
         """Strips whitespace and converts placeholder strings to None."""
         if pd.isna(val) or val is None:
@@ -77,7 +132,7 @@ class CatalogIngestor:
 
         try:
             if p.suffix.lower() in [".xlsx", ".xls"]:
-                df = pd.read_excel(p, engine="openpyxl")
+                df = self._read_xlsx_with_header_recovery(p)
             elif p.suffix.lower() == ".csv":
                 encodings_to_try = ["utf-8-sig", "utf-8", "latin-1", "cp1252"]
                 # A UTF-16 BOM (little- or big-endian) signals a UTF-16 export, e.g.
