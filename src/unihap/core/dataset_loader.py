@@ -64,19 +64,24 @@ class RealWorldDatasetLoader:
             cluster_label = row.get("Cluster Label", "").strip()
             category_label = row.get("Category Label", "").strip()
             vendor_id = row.get("Vendor ID", "").strip()
-            prod_id = row.get("Product ID", f"PROD_{idx}").strip()
 
-            # Extract manufacturer / brand heuristics from real title
+            # This source dataset has no genuine manufacturer or MPN field - only a
+            # heuristic brand token extracted from the real title/cluster text.
+            # Previously this loader synthesized a "Manufacturer" by appending " Corp"
+            # to that guess (e.g. "Apple Corp") and a fake sequential "MPN", then passed
+            # both through as if they were real fields sourced from the dataset -
+            # directly contradicting this module's own "no fabricated data" guarantee
+            # (report.md P1-E). Neither field is included here: leaving them absent lets
+            # L0 ingest's existing "no MPN / no manufacturer" fallback handling treat
+            # these rows as genuinely unresolved, which is the truthful state, rather
+            # than a confident, made-up brand identity.
             brand_guess = (
                 cluster_label.split(" ")[0] if cluster_label else (title.split(" ")[0] if title else "Unbranded")
             )
-            mpn_guess = f"MPN-{prod_id}"
 
             standardized_rows.append(
                 {
                     "Row ID": f"ROW_{idx}",
-                    "MPN": mpn_guess,
-                    "Manufacturer": f"{brand_guess} Corp",
                     "Brand": brand_guess,
                     "Description": title or cluster_label,
                     "Department": "Consumer & Industrial",
@@ -85,8 +90,9 @@ class RealWorldDatasetLoader:
                 }
             )
 
-        # Write standardized CSV
-        fieldnames = ["Row ID", "MPN", "Manufacturer", "Brand", "Description", "Department", "Class", "Vendor Code"]
+        # Write standardized CSV. "MPN" and "Manufacturer" are intentionally not included -
+        # see the comment above.
+        fieldnames = ["Row ID", "Brand", "Description", "Department", "Class", "Vendor Code"]
         with open(target_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()

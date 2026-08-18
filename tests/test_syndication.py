@@ -82,9 +82,21 @@ def test_b2b_industrial_syndication_payload():
     b2b = ChannelSyndicator.to_b2b_industrial_payload(rec)
 
     assert "B2B Industrial Supply" in b2b["channel"]
-    assert b2b["unspsc_code"] == "52141500"
     assert len(b2b["technical_attribute_triplets"]) == 1
     assert b2b["cad_drawing_url"] == "https://www.diablotools.com/specs/DCB518_spec.pdf"
+
+
+def test_b2b_industrial_payload_does_not_fabricate_unspsc_or_compliance_claims():
+    """Regression test for report.md P1-D: the UNSPSC code and compliance/certification
+    list were previously hardcoded identically for every SKU regardless of actual
+    category (e.g. a sanding belt reported as "Energy Star Certified"), which is a
+    fabricated regulatory claim with no source anywhere upstream. Neither field is
+    verified today, so both must report "unknown" rather than assert a fixed value."""
+    rec = _sample_product_record()
+    b2b = ChannelSyndicator.to_b2b_industrial_payload(rec)
+
+    assert b2b["unspsc_code"] is None
+    assert b2b["compliance_standards"] == []
 
 
 def test_d2c_shopify_syndication_payload():
@@ -96,6 +108,56 @@ def test_d2c_shopify_syndication_payload():
     assert len(d2c["seo_meta_description"]) <= 160
     assert '<div class="unihap-product-container">' in d2c["body_html"]
     assert d2c["schema_org_jsonld"]["@type"] == "Product"
+
+
+# --- P0-D regression: unescaped HTML injection into Shopify body_html -----------------------
+#
+# report.md P0-D: attribute values (which can originate from unverified supplier CSV data via
+# L6's raw-attribute fallback) were spliced directly into `body_html` with zero escaping,
+# confirmed live with a <script> payload landing verbatim in the generated HTML - a stored-XSS
+# shape if `body_html` is ever published to a live Shopify/BigCommerce storefront.
+
+
+def test_d2c_shopify_body_html_escapes_malicious_attribute_value():
+    rec = _sample_product_record()
+    payload = "<script>alert(document.cookie)</script>"
+    rec.attributes["Material"].normalized_value = payload
+
+    d2c = ChannelSyndicator.to_d2c_shopify_payload(rec)
+
+    assert payload not in d2c["body_html"]
+    assert "&lt;script&gt;alert(document.cookie)&lt;/script&gt;" in d2c["body_html"]
+
+
+def test_d2c_shopify_body_html_escapes_malicious_brand_and_mpn():
+    rec = _sample_product_record()
+    rec.canonical_brand = None
+    rec.canonical_manufacturer = '"><img src=x onerror=alert(1)>'
+    rec.mpn = "MPN-<b>bold</b>"
+    # Force the fallback title/description branches (not the synthesized short_title/long_desc)
+    # so the raw brand/mpn values are the ones interpolated into the HTML.
+    rec.descriptions.short_title = ""
+    rec.descriptions.long_desc = ""
+
+    d2c = ChannelSyndicator.to_d2c_shopify_payload(rec)
+
+    assert '"><img src=x onerror=alert(1)>' not in d2c["body_html"]
+    assert "<b>bold</b>" not in d2c["body_html"]
+    assert "&lt;img src=x onerror=alert(1)&gt;" in d2c["body_html"]
+    assert "MPN-&lt;b&gt;bold&lt;/b&gt;" in d2c["body_html"]
+
+
+def test_d2c_shopify_body_html_escapes_malicious_synthesized_descriptions():
+    rec = _sample_product_record()
+    rec.descriptions.short_title = "<img src=x onerror=alert(1)>"
+    rec.descriptions.long_desc = "Great product <script>steal()</script> for your home."
+
+    d2c = ChannelSyndicator.to_d2c_shopify_payload(rec)
+
+    assert "<img src=x onerror=alert(1)>" not in d2c["body_html"]
+    assert "<script>steal()</script>" not in d2c["body_html"]
+    assert "&lt;img src=x onerror=alert(1)&gt;" in d2c["body_html"]
+    assert "&lt;script&gt;steal()&lt;/script&gt;" in d2c["body_html"]
 
 
 def test_bundle_all_channels():

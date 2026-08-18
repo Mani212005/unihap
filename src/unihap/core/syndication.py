@@ -12,6 +12,7 @@ PURPOSE:
 ==============================================================================
 """
 
+import html
 from typing import Any, Dict, List
 
 from unihap.core.models import EnrichedProductRecord
@@ -187,13 +188,19 @@ class ChannelSyndicator:
             "classification_path": record.classification.full_path if record.classification else "Industrial Supplies",
             "invoice_caps_desc": record.descriptions.invoice_caps,
             "technical_attribute_triplets": triplets,
-            "unspsc_code": "52141500",  # Commercial & industrial equipment
+            # UNSPSC classification and regulatory/compliance certifications are not
+            # verified anywhere upstream in the pipeline - there is no source of truth for
+            # either on `EnrichedProductRecord`. Asserting a fixed value for every SKU
+            # regardless of actual category (report.md P1-D) means a B2B buyer would see,
+            # e.g., a sanding belt claimed as "Energy Star Certified". Report as unknown
+            # rather than fabricate a regulatory claim.
+            "unspsc_code": None,
             "official_spec_source": record.spec_source_url,
             "cad_drawing_url": record.spec_sheet_pdf_urls[0]
             if record.spec_sheet_pdf_urls
             else f"{record.spec_source_url or 'https://unihap.local'}/cad_drawing.pdf",
             "sds_sheet_url": f"{record.spec_source_url or 'https://unihap.local'}/safety_data_sheet.pdf",
-            "compliance_standards": ["Energy Star Certified", "RoHS Compliant", "ISO 9001 Tested"],
+            "compliance_standards": [],
         }
 
     @staticmethod
@@ -213,17 +220,26 @@ class ChannelSyndicator:
             :160
         ]
 
-        # Rich HTML Description
+        # Rich HTML Description. Every value below can ultimately trace back to
+        # supplier-supplied catalog data (attribute values, brand/MPN, synthesized
+        # descriptions), so every interpolation into this HTML fragment must be escaped -
+        # otherwise a crafted catalog value becomes a stored-injection sink the moment
+        # `body_html` is published to a live storefront.
+        safe_brand = html.escape(brand)
+        safe_mpn = html.escape(record.mpn)
+        safe_fine_cat = html.escape(fine_cat)
         attr_items_html = "".join(
             [
-                f"<li><strong>{k}:</strong> {v.normalized_value}</li>"
+                f"<li><strong>{html.escape(k)}:</strong> {html.escape(v.normalized_value)}</li>"
                 for k, v in record.attributes.items()
                 if v.normalized_value
             ]
         )
+        safe_short_title = html.escape(record.descriptions.short_title) if record.descriptions.short_title else None
+        safe_long_desc = html.escape(record.descriptions.long_desc) if record.descriptions.long_desc else None
         rich_html = f"""<div class="unihap-product-container">
-  <h2>{record.descriptions.short_title or f"{brand} {record.mpn}"}</h2>
-  <p>{record.descriptions.long_desc or f"Experience professional-grade craftsmanship with the {brand} {record.mpn} {fine_cat}."}</p>
+  <h2>{safe_short_title or f"{safe_brand} {safe_mpn}"}</h2>
+  <p>{safe_long_desc or f"Experience professional-grade craftsmanship with the {safe_brand} {safe_mpn} {safe_fine_cat}."}</p>
   <h3>Key Specifications:</h3>
   <ul>
     {attr_items_html or "<li>Authentic OEM Specification</li>"}
