@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BulkActionBar } from "@/components/catalog/bulk-action-bar";
 import { CatalogToolbar } from "@/components/catalog/catalog-toolbar";
+import { DataSourcePanel } from "@/components/catalog/data-source-panel";
 import { ProductTable } from "@/components/catalog/product-table";
 import { ErrorState } from "@/components/common/error-state";
 import { Pagination } from "@/components/common/pagination";
@@ -79,6 +80,8 @@ export function CatalogView() {
           {query.data ? `${query.data.total.toLocaleString()} records in the pipeline.` : "Loading records…"}
         </p>
       </div>
+
+      <DataSourcePanel />
 
       <CatalogToolbar
         search={searchDraft}

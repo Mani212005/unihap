@@ -14,8 +14,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, TypedDict
 
-from unihap.core.models import EnrichedProductRecord
+from unihap.config import PROJECT_ROOT
+from unihap.core.models import EnrichedProductRecord, PipelineResult
 from unihap.pipeline import UniHAPPipeline
+
+# The catalog Streamlit's sidebar calls "Use Bundled 1,000-Row Sample Dataset" and the
+# CLI's `unihap api --catalog` defaults to - the fixed target `/catalog/reset` and the
+# scale benchmark always run against, independent of whatever file is currently loaded.
+DEFAULT_CATALOG_PATH = PROJECT_ROOT / "data" / "raw" / "unihack_sample_input.csv"
 
 
 class ApprovalMeta(TypedDict):
@@ -28,11 +34,26 @@ class ProductStore:
 
     def __init__(self, pipeline: UniHAPPipeline, catalog_file: Path):
         self.pipeline = pipeline
-        result = pipeline.run(catalog_file)
+        self.reload(catalog_file)
+
+    def reload(self, catalog_file: Path) -> PipelineResult:
+        """Re-runs the pipeline against `catalog_file` and replaces the store's state.
+
+        Runs the pipeline first so a bad upload (`IngestError`, malformed sheet, etc.)
+        raises before any existing state is touched, instead of leaving the store half
+        replaced. The HITL queue is only cleared once that succeeds, since queue entries
+        are keyed by row_id and a fresh catalog can otherwise reintroduce a stale entry
+        under a reused row_id.
+        """
+        result = self.pipeline.run(catalog_file)
+        self.pipeline.hitl_queue.queue.clear()
+        self.catalog_file = Path(catalog_file)
+        self.last_result = result
         self._records: Dict[str, EnrichedProductRecord] = {r.row_id: r for r in result.records}
         self.loaded_at = datetime.now(timezone.utc)
         self._updated_at: Dict[str, datetime] = dict.fromkeys(self._records, self.loaded_at)
         self._approvals: Dict[str, ApprovalMeta] = {}
+        return result
 
     def all(self) -> List[EnrichedProductRecord]:
         return list(self._records.values())
@@ -83,6 +104,35 @@ class ProductStore:
         updated = self.pipeline.hitl_queue.apply_human_rejection(row_id, reviewer_id=curator, notes=notes or "")
         if updated is None:
             return None
+        self._updated_at[row_id] = datetime.now(timezone.utc)
+        self._approvals[row_id] = {"approved_by": curator, "approval_notes": notes}
+        return updated
+
+    def correct_attribute(
+        self, row_id: str, attribute: str, value: str, curator: str, notes: Optional[str]
+    ) -> Optional[EnrichedProductRecord]:
+        """Applies a single-attribute human correction (Streamlit's `app.py:331-345`
+        "Apply Human Override / Correction" tool). Unlike `approve`/`reject`, this DOES
+        also call `CurationStore.record_correction` - there is a real attribute-level
+        edit to persist for active-learning replay, unlike a record-level approve/reject
+        decision (see this class's module docstring and `approve`'s comment)."""
+        rec = self.get(row_id)
+        if rec is None:
+            return None
+        self._ensure_queued(rec)
+        updated = self.pipeline.hitl_queue.apply_human_correction(
+            row_id, {attribute: value}, reviewer_id=curator, notes=notes or ""
+        )
+        if updated is None:
+            return None
+        self.pipeline.curation_store.record_correction(
+            row_id=row_id,
+            mpn=rec.mpn,
+            manufacturer=rec.canonical_manufacturer,
+            corrections={attribute: value},
+            reviewer=curator,
+            notes=notes or "Manual attribute correction via HITL UI",
+        )
         self._updated_at[row_id] = datetime.now(timezone.utc)
         self._approvals[row_id] = {"approved_by": curator, "approval_notes": notes}
         return updated

@@ -1,12 +1,29 @@
 import type {
+  AllChannelsPayload,
+  AmazonPayload,
   ApprovalRequest,
+  AttributeCorrectionRequest,
+  B2BIndustrialPayload,
   BulkActionRequest,
   BulkActionResult,
+  CatalogSourceInfo,
+  D2CShopifyPayload,
+  GroundTruthBenchmarkResponse,
+  KnowledgeGraphSchemasResponse,
   ListProductsParams,
   MetricsResponse,
   ProductDetail,
   ProductPage,
   ProductSummary,
+  QuickCommercePayload,
+  ScaleBenchmarkRequest,
+  ScaleBenchmarkResponse,
+  SchemaOrgPreviewResponse,
+  SyncApiKeyResponse,
+  SyncSnippetsResponse,
+  SyndicationChannel,
+  SystemConfigResponse,
+  WebhookPushResponse,
 } from "@/types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -36,6 +53,35 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   return response.json() as Promise<T>;
+}
+
+async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, { method: "POST", body: formData });
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new ApiError(body || response.statusText, response.status);
+  }
+  return response.json() as Promise<T>;
+}
+
+async function apiFetchBlob(path: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE_URL}${path}`);
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new ApiError(body || response.statusText, response.status);
+  }
+  return response.blob();
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 function buildQuery(params: Record<string, string | number | undefined>): string {
@@ -87,6 +133,102 @@ export const api = {
   getMetrics(): Promise<MetricsResponse> {
     return apiFetch<MetricsResponse>("/api/v1/metrics");
   },
+
+  correctAttribute(id: string, body: AttributeCorrectionRequest): Promise<ProductDetail> {
+    return apiFetch<ProductDetail>(`/api/v1/products/${encodeURIComponent(id)}/correct`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  // --- Catalog source control ---------------------------------------------------------
+
+  getCatalogSource(): Promise<CatalogSourceInfo> {
+    return apiFetch<CatalogSourceInfo>("/api/v1/catalog/source");
+  },
+
+  resetCatalogToSample(): Promise<CatalogSourceInfo> {
+    return apiFetch<CatalogSourceInfo>("/api/v1/catalog/reset", { method: "POST" });
+  },
+
+  uploadCatalog(file: File): Promise<CatalogSourceInfo> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiUpload<CatalogSourceInfo>("/api/v1/catalog/upload", formData);
+  },
+
+  async downloadDeliveryCsv(): Promise<void> {
+    const blob = await apiFetchBlob("/api/v1/catalog/export/csv");
+    downloadBlob(blob, "unihap_252_column_delivery.csv");
+  },
+
+  // --- Knowledge Graph Visualizer -------------------------------------------------------
+
+  getKnowledgeGraphSchemas(): Promise<KnowledgeGraphSchemasResponse> {
+    return apiFetch<KnowledgeGraphSchemasResponse>("/api/v1/knowledge-graph/schemas");
+  },
+
+  // --- Ground Truth Benchmark -----------------------------------------------------------
+
+  getGroundTruthBenchmark(): Promise<GroundTruthBenchmarkResponse> {
+    return apiFetch<GroundTruthBenchmarkResponse>("/api/v1/benchmark/ground-truth");
+  },
+
+  // --- System Settings & 10x Scale Engine ------------------------------------------------
+
+  getSystemConfig(): Promise<SystemConfigResponse> {
+    return apiFetch<SystemConfigResponse>("/api/v1/settings/config");
+  },
+
+  runScaleBenchmark(body: ScaleBenchmarkRequest): Promise<ScaleBenchmarkResponse> {
+    return apiFetch<ScaleBenchmarkResponse>("/api/v1/settings/scale-benchmark", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  getSchemaOrgPreview(): Promise<SchemaOrgPreviewResponse> {
+    return apiFetch<SchemaOrgPreviewResponse>("/api/v1/settings/schema-org/preview");
+  },
+
+  async downloadSchemaOrgBatch(): Promise<void> {
+    const blob = await apiFetchBlob("/api/v1/settings/schema-org/export");
+    downloadBlob(blob, "unihap_schema_org_batch.json");
+  },
+
+  // --- Live Sheets/Excel/Webhook Sync ----------------------------------------------------
+
+  getSyncApiKey(): Promise<SyncApiKeyResponse> {
+    return apiFetch<SyncApiKeyResponse>("/api/v1/sync/api-key");
+  },
+
+  generateSyncApiKey(): Promise<SyncApiKeyResponse> {
+    return apiFetch<SyncApiKeyResponse>("/api/v1/sync/api-key/generate", { method: "POST" });
+  },
+
+  getSyncSnippets(): Promise<SyncSnippetsResponse> {
+    return apiFetch<SyncSnippetsResponse>("/api/v1/sync/snippets");
+  },
+
+  pushWebhook(webhookUrl: string): Promise<WebhookPushResponse> {
+    return apiFetch<WebhookPushResponse>("/api/v1/sync/webhook", {
+      method: "POST",
+      body: JSON.stringify({ webhook_url: webhookUrl }),
+    });
+  },
+
+  // --- Omnichannel Content Syndication ---------------------------------------------------
+
+  getAllChannels(productId: string): Promise<AllChannelsPayload> {
+    return apiFetch<AllChannelsPayload>(`/api/v1/syndication/${encodeURIComponent(productId)}`);
+  },
+
+  getChannel<T = AmazonPayload | QuickCommercePayload | B2BIndustrialPayload | D2CShopifyPayload>(
+    productId: string,
+    channel: SyndicationChannel,
+  ): Promise<T> {
+    return apiFetch<T>(`/api/v1/syndication/${encodeURIComponent(productId)}/${channel}`);
+  },
 };
 
 export const productKeys = {
@@ -97,4 +239,33 @@ export const productKeys = {
 
 export const metricsKeys = {
   all: ["metrics"] as const,
+};
+
+export const catalogSourceKeys = {
+  all: ["catalog-source"] as const,
+};
+
+export const knowledgeGraphKeys = {
+  all: ["knowledge-graph"] as const,
+};
+
+export const benchmarkKeys = {
+  all: ["benchmark", "ground-truth"] as const,
+};
+
+export const systemConfigKeys = {
+  all: ["settings", "config"] as const,
+};
+
+export const schemaOrgPreviewKeys = {
+  all: ["settings", "schema-org-preview"] as const,
+};
+
+export const syncKeys = {
+  apiKey: ["sync", "api-key"] as const,
+  snippets: ["sync", "snippets"] as const,
+};
+
+export const syndicationKeys = {
+  all: (productId: string) => ["syndication", productId] as const,
 };
