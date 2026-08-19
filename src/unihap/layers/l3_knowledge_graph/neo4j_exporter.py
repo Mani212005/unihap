@@ -25,7 +25,6 @@ from typing import List, Optional
 from unihap.core.logging import logger
 from unihap.layers.l3_knowledge_graph.graph import TaxonomyGraph
 
-
 CONSTRAINT_STATEMENTS: List[str] = [
     "CREATE CONSTRAINT IF NOT EXISTS FOR (c:Classpath) REQUIRE c.full_path IS UNIQUE",
     "CREATE CONSTRAINT IF NOT EXISTS FOR (a:Attribute) REQUIRE a.name IS UNIQUE",

@@ -12,8 +12,10 @@ CLASSES:
 
 FUNCTIONS / METHODS:
     - ReviewQueueManager.add_to_queue(record: EnrichedProductRecord): Adds flagged record to triage queue.
-    - ReviewQueueManager.apply_human_correction(row_id, corrected_attributes, reviewer_id) -> Optional[EnrichedProductRecord]:
+    - ReviewQueueManager.apply_human_correction(row_id, corrected_attributes, reviewer_id, notes) -> Optional[EnrichedProductRecord]:
         Applies curator corrections and promotes record status to AUTO_APPROVED.
+    - ReviewQueueManager.apply_human_rejection(row_id, reviewer_id, notes) -> Optional[EnrichedProductRecord]:
+        Records a curator rejection decision, setting record status to REJECTED.
 
 INPUT:
     - Flagged EnrichedProductRecord instances and human correction dictionaries
@@ -41,7 +43,11 @@ class ReviewQueueManager:
             self.queue.append(record)
 
     def apply_human_correction(
-        self, row_id: str, corrected_attributes: Dict[str, str], reviewer_id: str = "human_curator"
+        self,
+        row_id: str,
+        corrected_attributes: Dict[str, str],
+        reviewer_id: str = "human_curator",
+        notes: str = "",
     ) -> Optional[EnrichedProductRecord]:
         """Applies human correction, updating the record status to AUTO_APPROVED."""
         for rec in self.queue:
@@ -51,8 +57,26 @@ class ReviewQueueManager:
                         rec.attributes[attr_name].normalized_value = val
                         rec.attributes[attr_name].status = StatusTag.AUTO_APPROVED
                 rec.overall_status = StatusTag.AUTO_APPROVED
-                rec.audit_trail.append(f"Human correction by {reviewer_id}")
+                audit_msg = f"Human correction by {reviewer_id}"
+                if notes:
+                    audit_msg += f": {notes}"
+                rec.audit_trail.append(audit_msg)
                 self.approved_corrections[row_id] = corrected_attributes
                 logger.info(f"[L10 HITL] Applied human correction for Row {row_id}")
+                return rec
+        return None
+
+    def apply_human_rejection(
+        self, row_id: str, reviewer_id: str = "human_curator", notes: str = ""
+    ) -> Optional[EnrichedProductRecord]:
+        """Applies a human rejection decision, updating the record status to REJECTED."""
+        for rec in self.queue:
+            if rec.row_id == row_id:
+                rec.overall_status = StatusTag.REJECTED
+                audit_msg = f"Human rejection by {reviewer_id}"
+                if notes:
+                    audit_msg += f": {notes}"
+                rec.audit_trail.append(audit_msg)
+                logger.info(f"[L10 HITL] Applied human rejection for Row {row_id}")
                 return rec
         return None
