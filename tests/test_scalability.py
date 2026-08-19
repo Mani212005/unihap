@@ -65,15 +65,12 @@ def run_scalability_benchmark(
     results = runner.run_batch_parallel(
         raw_records=records,
         process_fn=pipeline.process_record,
-        progress_callback=lambda completed, total: progress_updates.append(
-            (completed, total)
-        ),
+        progress_callback=lambda completed, total: progress_updates.append((completed, total)),
     )
 
     elapsed = time.perf_counter() - start
 
     successful = len(results)
-    failed = len(records) - successful
     throughput = successful / max(elapsed, 0.0001)
 
     return elapsed, throughput, successful, len(progress_updates)
@@ -86,9 +83,7 @@ def test_scalability_baseline_1k():
 
     assert len(base_records) == 1000
 
-    elapsed, throughput, successful, progress_count = run_scalability_benchmark(
-        base_records
-    )
+    elapsed, throughput, successful, progress_count = run_scalability_benchmark(base_records)
 
     failed = len(base_records) - successful
 
@@ -120,9 +115,7 @@ def test_scalability_10k():
     assert len(records) == 10_000
     assert len({record.row_id for record in records}) == 10_000
 
-    elapsed, throughput, successful, progress_count = run_scalability_benchmark(
-        records
-    )
+    elapsed, throughput, successful, progress_count = run_scalability_benchmark(records)
 
     failed = len(records) - successful
 
@@ -157,9 +150,7 @@ def test_scalability_100k_memory():
     tracemalloc.start()
 
     try:
-        elapsed, throughput, successful, progress_count = (
-            run_scalability_benchmark(records)
-        )
+        elapsed, throughput, successful, progress_count = run_scalability_benchmark(records)
 
         current_memory, peak_memory = tracemalloc.get_traced_memory()
 
@@ -201,9 +192,7 @@ def test_scalability_100k_throughput():
     assert len(records) == 100_000
     assert len({record.row_id for record in records}) == 100_000
 
-    elapsed, throughput, successful, progress_count = (
-        run_scalability_benchmark(records)
-    )
+    elapsed, throughput, successful, progress_count = run_scalability_benchmark(records)
 
     failed = len(records) - successful
 
@@ -238,9 +227,7 @@ def test_scalability_100k_repeated_runs():
     run_results = []
 
     for run_number in range(1, 4):
-        elapsed, throughput, successful, progress_count = (
-            run_scalability_benchmark(records)
-        )
+        elapsed, throughput, successful, progress_count = run_scalability_benchmark(records)
 
         failed = len(records) - successful
 
@@ -273,11 +260,7 @@ def test_scalability_100k_repeated_runs():
     max_throughput = max(throughputs)
     average_throughput = sum(throughputs) / len(throughputs)
 
-    variation_pct = (
-        (max_throughput - min_throughput)
-        / average_throughput
-        * 100
-    )
+    variation_pct = (max_throughput - min_throughput) / average_throughput * 100
 
     print("\n--- 100K Stability Summary ---")
     print(f"Average throughput:  {average_throughput:.2f} records/sec")
@@ -303,9 +286,7 @@ def test_scalability_250k():
     assert len(records) == 250_000
     assert len({record.row_id for record in records}) == 250_000
 
-    elapsed, throughput, successful, progress_count = (
-        run_scalability_benchmark(records)
-    )
+    elapsed, throughput, successful, progress_count = run_scalability_benchmark(records)
 
     failed = len(records) - successful
 
@@ -338,9 +319,7 @@ def test_scalability_500k():
     assert len(records) == 500_000
     assert len({record.row_id for record in records}) == 500_000
 
-    elapsed, throughput, successful, progress_count = (
-        run_scalability_benchmark(records)
-    )
+    elapsed, throughput, successful, progress_count = run_scalability_benchmark(records)
 
     failed = len(records) - successful
 
@@ -373,9 +352,7 @@ def test_scalability_1m():
     assert len(records) == 1_000_000
     assert len({record.row_id for record in records}) == 1_000_000
 
-    elapsed, throughput, successful, progress_count = (
-        run_scalability_benchmark(records)
-    )
+    elapsed, throughput, successful, progress_count = run_scalability_benchmark(records)
 
     failed = len(records) - successful
 

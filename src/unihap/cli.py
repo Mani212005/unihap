@@ -20,6 +20,9 @@ COMMANDS:
         Lists persistent active-learning human overrides.
     - `unihap ui`:
         Launches the Streamlit Human-in-the-Loop review queue.
+    - `unihap api [--catalog <file>] [--host <host>] [--port <port>]`:
+        Launches the FastAPI REST backend (GET/POST /api/v1/products, /metrics) for
+        the Next.js HITL review frontend.
     - `unihap info`:
         Prints active system configuration, model tiers, and thresholds.
 ==============================================================================
@@ -28,7 +31,7 @@ COMMANDS:
 import json
 import subprocess
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 import typer
 from rich.panel import Panel
@@ -255,6 +258,43 @@ def mcp(
 
     server = UniHAPMCPServer(catalog_file=catalog)
     server.run_stdio_server()
+
+
+@app.command()
+def api(
+    catalog: Path = typer.Option(
+        Path("data/raw/unihack_sample_input.csv"),
+        "--catalog",
+        "-c",
+        help="Path to catalog dataset to load into the API's product store",
+    ),
+    host: str = typer.Option("0.0.0.0", "--host", help="Bind host"),
+    port: int = typer.Option(8000, "--port", "-p", help="Bind port"),
+    cors_origin: Optional[List[str]] = typer.Option(
+        None,
+        "--cors-origin",
+        help="Additional allowed CORS origin (repeatable). Defaults to http://localhost:3000.",
+    ),
+):
+    """Launch the FastAPI REST backend for the Next.js HITL review frontend."""
+    import uvicorn
+
+    from unihap.api.app import create_app
+
+    if not catalog.exists():
+        console.print(f"[red]Error: Catalog file '{catalog}' not found.[/red]")
+        raise typer.Exit(code=1)
+
+    console.print(
+        Panel.fit(
+            f"[bold cyan]UniHAP REST API — HITL Review Backend[/bold cyan]\n"
+            f"[dim]Catalog: {catalog}[/dim]\n"
+            f"[dim]Listening on http://{host}:{port}[/dim]"
+        )
+    )
+
+    application = create_app(catalog_file=catalog, cors_origins=cors_origin)
+    uvicorn.run(application, host=host, port=port)
 
 
 @app.command()
