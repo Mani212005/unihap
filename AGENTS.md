@@ -23,6 +23,29 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   types or `core/models.py`'s domain models.
 - `GET /api/v1/metrics`'s `trend` field is always `[]`: there is no historical time-series storage
   behind this API (a single pipeline run is a snapshot), so it is left empty rather than fabricated.
+- The API surface beyond core products/metrics lives in one router per feature area under
+  `src/unihap/api/routers/`: `catalog.py` (upload/reset/252-col CSV export - `ProductStore.reload()`
+  is the single place that re-runs the pipeline and replaces store state; `DEFAULT_CATALOG_PATH` in
+  `api/store.py` is the fixed "bundled sample" both `/catalog/reset` and the scale benchmark target),
+  `knowledge_graph.py`, `benchmark.py` (ground truth), `settings.py` (config display/scale-engine/
+  Schema.org export), `sync.py` (Sheets/Excel/webhook), `syndication.py`. Same pattern as
+  products/metrics: routers call straight through to the real `UniHAPPipeline`/`ReviewQueueManager`/
+  `CurationStore`/`ScaleEngine`/`SchemaOrgExporter`/`SheetsSyncManager`/`ChannelSyndicator` - no
+  second data path. The Next.js frontend mirrors this 1:1 under `frontend/src/app/` (`/catalog`,
+  `/knowledge-graph`, `/benchmark`, `/settings`, `/syndication`) plus a per-product attribute
+  correction form on `/catalog/[id]`.
+- Streamlit's confidence-threshold/Groq-model/temperature/JSON-mode widgets (`ui/app.py:491-509`)
+  are **not wired to the pipeline** - `QualityValidator` hardcodes `auto_thresh=0.85`/
+  `review_thresh=0.55` regardless of `settings.confidence_auto_approve`/`confidence_needs_review`
+  (those two settings fields are dead), and both Groq call sites hardcode `temperature=0.0` +
+  `response_format={"type":"json_object"}`. `GET /api/v1/settings/config` reports the real operative
+  values (read from `pipeline.validator.auto_thresh`/`.review_thresh`, not from `settings`) and marks
+  them `thresholds_are_configurable: false` rather than exposing controls that would silently do
+  nothing. `settings.groq_model`/`groq_fallback_models` are the one part of that panel that IS real
+  (read by `classifier.py`/`extractor.py`).
+- `SheetsSyncManager` (`core/sheets_sync.py`) is a known demo stub, not a real Sheets/Excel
+  integration - see the open captain decision `unihap-deep-audit-decision-sheets-sync-real-
+  implementation`. Do not extend it into a real integration without that decision being resolved.
 
 ## Maintaining this file
 

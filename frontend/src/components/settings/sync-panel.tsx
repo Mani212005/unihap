@@ -20,16 +20,25 @@ export function SyncPanel() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg-subtle px-4 py-3">
-        <div className="flex items-center gap-2">
-          <KeyRound size={15} className="text-brand-text" />
-          <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Active Connector API Key</span>
-          <code className="rounded bg-bg px-2 py-1 font-mono text-xs text-text-primary">{snippets.data.api_key}</code>
+      <div className="rounded-lg border border-border bg-bg-subtle px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <KeyRound size={15} className="text-brand-text" />
+            <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Active Connector API Key</span>
+            <code className="rounded bg-bg px-2 py-1 font-mono text-xs text-text-primary">{snippets.data.api_key}</code>
+          </div>
+          <Button variant="ghost" size="sm" disabled={generateKey.isPending} onClick={() => generateKey.mutate()}>
+            {generateKey.isPending ? <Loader2 size={14} className="animate-spin" /> : null}
+            Generate New Token
+          </Button>
         </div>
-        <Button variant="ghost" size="sm" disabled={generateKey.isPending} onClick={() => generateKey.mutate()}>
-          {generateKey.isPending ? <Loader2 size={14} className="animate-spin" /> : null}
-          Generate New Token
-        </Button>
+        {generateKey.data && (
+          <p className="mt-2 text-xs text-status-approved-text">
+            Generated new token: <code className="font-mono">{generateKey.data.api_key}</code>. The connector snippets
+            above still target the original active key shown above - use this new token in a client that authenticates
+            with it directly.
+          </p>
+        )}
       </div>
 
       <div>

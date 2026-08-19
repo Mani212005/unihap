@@ -79,7 +79,14 @@ export function QuickCommerceChannelPanel({ data }: { data: QuickCommercePayload
       </div>
       {data.thumbnail_url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={data.thumbnail_url} alt="Verified product asset" className="h-44 w-44 rounded-lg border border-border object-cover" />
+        <img
+          src={data.thumbnail_url}
+          alt="Verified product asset"
+          className="h-44 w-44 rounded-lg border border-border object-cover"
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
       )}
     </div>
   );
