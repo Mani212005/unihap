@@ -2,6 +2,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { AttributeCorrectionForm } from "@/components/product/attribute-correction-form";
 import { AttributesTable } from "@/components/product/attributes-table";
 import { AuditTrail } from "@/components/product/audit-trail";
 import { CurationPanel } from "@/components/product/curation-panel";
@@ -92,6 +93,15 @@ export function ProductDetailView({ productId }: { productId: string }) {
                     <CardTitle>Curator Action</CardTitle>
                   </CardHeader>
                   <CurationPanel productId={product.id} />
+                </Card>
+              </ScrollReveal>
+
+              <ScrollReveal delay={0.12}>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Attribute Correction</CardTitle>
+                  </CardHeader>
+                  <AttributeCorrectionForm productId={product.id} attributes={product.attributes} />
                 </Card>
               </ScrollReveal>
 

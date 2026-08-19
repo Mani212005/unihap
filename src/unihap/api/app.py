@@ -16,7 +16,7 @@ from typing import List, Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from unihap.api.routers import metrics, products
+from unihap.api.routers import benchmark, catalog, knowledge_graph, metrics, products, settings, sync, syndication
 from unihap.api.store import ProductStore
 from unihap.pipeline import UniHAPPipeline
 
@@ -51,5 +51,11 @@ def create_app(
 
     app.include_router(products.router)
     app.include_router(metrics.router)
+    app.include_router(catalog.router)
+    app.include_router(knowledge_graph.router)
+    app.include_router(benchmark.router)
+    app.include_router(settings.router)
+    app.include_router(sync.router)
+    app.include_router(syndication.router)
 
     return app

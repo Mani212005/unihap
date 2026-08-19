@@ -1,0 +1,117 @@
+"""
+==============================================================================
+FILE: tests/test_api_catalog.py
+MODULE: FastAPI REST Backend — Catalog Source Control & Delivery Export Tests
+PURPOSE:
+    Exercises GET /api/v1/catalog/source, POST /api/v1/catalog/reset,
+    POST /api/v1/catalog/upload, and GET /api/v1/catalog/export/csv against the real
+    pipeline - mirrors Streamlit's sidebar "Data Input & Execution" panel
+    (`app.py:98-139`) and its 252-column delivery CSV download button (`app.py:181-189`).
+==============================================================================
+"""
+
+import csv
+import io
+
+from unihap.api.store import DEFAULT_CATALOG_PATH
+from unihap.core.delivery_format import DELIVERY_HEADERS
+
+# --- GET /api/v1/catalog/source -------------------------------------------------------
+
+
+def test_get_source_happy_path(client):
+    r = client.get("/api/v1/catalog/source")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["filename"] == "sample_catalog.csv"
+    assert body["is_bundled_sample"] is False
+    assert body["total_processed"] == 4
+
+
+# --- POST /api/v1/catalog/reset -------------------------------------------------------
+
+
+def test_reset_to_bundled_sample_happy_path(client):
+    r = client.post("/api/v1/catalog/reset")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["is_bundled_sample"] is True
+    assert body["filename"] == DEFAULT_CATALOG_PATH.name
+    assert body["total_processed"] == 1000
+
+    # The catalog list must now reflect the newly loaded 1,000-row sample, not the
+    # original 4-row fixture catalog.
+    products = client.get("/api/v1/products?limit=1").json()
+    assert products["total"] == 1000
+
+
+# --- POST /api/v1/catalog/upload ------------------------------------------------------
+
+
+def _csv_upload(filename: str, content: bytes, content_type: str = "text/csv"):
+    return {"file": (filename, io.BytesIO(content), content_type)}
+
+
+def test_upload_catalog_happy_path(client):
+    content = b"MPN,Manufacturer,Brand,Description,Finish\nUP-1,Acme Co,Acme,A test widget,Chrome\n"
+    r = client.post("/api/v1/catalog/upload", files=_csv_upload("mini_catalog.csv", content))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["filename"] == "mini_catalog.csv"
+    assert body["is_bundled_sample"] is False
+    assert body["total_processed"] == 1
+
+    products = client.get("/api/v1/products").json()
+    assert products["total"] == 1
+    assert products["items"][0]["mpn"] == "UP-1"
+
+
+def test_upload_catalog_rejects_unsupported_extension(client):
+    r = client.post("/api/v1/catalog/upload", files=_csv_upload("notes.txt", b"hello", "text/plain"))
+    assert r.status_code == 400
+    assert ".txt" in r.json()["detail"]
+
+
+def test_upload_catalog_rejects_empty_file(client):
+    r = client.post("/api/v1/catalog/upload", files=_csv_upload("empty.csv", b""))
+    assert r.status_code == 400
+
+
+def test_upload_catalog_rejects_oversized_file(client):
+    oversized = b"a" * (20 * 1024 * 1024 + 1)
+    r = client.post("/api/v1/catalog/upload", files=_csv_upload("huge.csv", oversized))
+    assert r.status_code == 400
+    assert "MB limit" in r.json()["detail"]
+
+
+def test_upload_catalog_does_not_replace_store_on_parse_failure(client):
+    # A malformed XLSX (not a real spreadsheet) fails ingestion; the store must keep
+    # serving the previously loaded catalog rather than being left half-replaced.
+    r = client.post("/api/v1/catalog/upload", files=_csv_upload("broken.xlsx", b"not a real xlsx file", "application/octet-stream"))
+    assert r.status_code == 400
+
+    products = client.get("/api/v1/products").json()
+    assert products["total"] == 4
+
+
+# --- GET /api/v1/catalog/export/csv ---------------------------------------------------
+
+
+def test_export_delivery_csv_happy_path(client):
+    r = client.get("/api/v1/catalog/export/csv")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "unihap_252_column_delivery.csv" in r.headers["content-disposition"]
+
+    reader = csv.reader(io.StringIO(r.text))
+    header_row = next(reader)
+    assert header_row == DELIVERY_HEADERS
+    data_rows = list(reader)
+    assert len(data_rows) == 4
+
+
+def test_export_delivery_csv_matches_mpns(client):
+    r = client.get("/api/v1/catalog/export/csv")
+    reader = csv.DictReader(io.StringIO(r.text))
+    mpns = {row["Mfg_Part_Num"] for row in reader}
+    assert "K-596-BL" in mpns

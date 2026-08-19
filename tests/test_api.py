@@ -241,6 +241,66 @@ def test_approve_rejects_overlong_notes(client):
     assert r.status_code == 422
 
 
+# --- POST /api/v1/products/{id}/correct -----------------------------------------------
+
+
+def test_correct_attribute_happy_path(client, pipeline):
+    detail = client.get("/api/v1/products/SKU_001").json()
+    assert any(a["name"] == "Finish" for a in detail["attributes"])
+
+    r = client.post(
+        "/api/v1/products/SKU_001/correct",
+        json={"attribute": "Finish", "value": "Oil Rubbed Bronze", "curator": "alice", "notes": "verified on site"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "auto-approved"
+    finish = next(a for a in body["attributes"] if a["name"] == "Finish")
+    assert finish["normalized_value"] == "Oil Rubbed Bronze"
+    assert any("alice" in entry for entry in body["audit_trail"])
+
+    # Unlike approve/reject, a single-attribute correction DOES persist to CurationStore
+    # for active-learning replay (see api/store.py's ProductStore.correct_attribute).
+    corrections = pipeline.curation_store.list_all_corrections()
+    assert len(corrections) == 1
+    assert corrections[0]["mpn"] == "K-596-BL"
+    assert corrections[0]["corrections"] == {"Finish": "Oil Rubbed Bronze"}
+    assert corrections[0]["reviewer"] == "alice"
+
+
+def test_correct_attribute_not_found_product_returns_404(client):
+    r = client.post(
+        "/api/v1/products/does-not-exist/correct",
+        json={"attribute": "Finish", "value": "Chrome", "curator": "alice"},
+    )
+    assert r.status_code == 404
+
+
+def test_correct_attribute_rejects_unknown_attribute_name(client):
+    r = client.post(
+        "/api/v1/products/SKU_001/correct",
+        json={"attribute": "Not A Real Attribute", "value": "Chrome", "curator": "alice"},
+    )
+    assert r.status_code == 400
+    assert "Not A Real Attribute" in r.json()["detail"]
+
+
+def test_correct_attribute_rejects_empty_value(client):
+    r = client.post(
+        "/api/v1/products/SKU_001/correct",
+        json={"attribute": "Finish", "value": "", "curator": "alice"},
+    )
+    assert r.status_code == 422
+
+
+def test_correct_attribute_rejects_missing_curator(client):
+    r = client.post(
+        "/api/v1/products/SKU_001/correct",
+        json={"attribute": "Finish", "value": "Chrome"},
+    )
+    assert r.status_code == 422
+
+
 # --- POST /api/v1/products/bulk-action -----------------------------------------------
 
 

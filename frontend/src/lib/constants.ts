@@ -9,6 +9,9 @@ export const SORT_OPTIONS = [
 
 export const NAV_LINKS = [
   { href: "/catalog", label: "Catalog" },
+  { href: "/knowledge-graph", label: "Knowledge Graph" },
+  { href: "/benchmark", label: "Benchmark" },
+  { href: "/syndication", label: "Syndication" },
   { href: "/settings", label: "Settings" },
 ] as const;
 

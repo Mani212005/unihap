@@ -179,3 +179,21 @@ def reject_product(product_id: str, body: schemas.ApprovalRequest, request: Requ
     if rec is None:
         raise HTTPException(status_code=404, detail=f"Product '{product_id}' not found")
     return _to_summary(store, rec)
+
+
+@router.post("/{product_id}/correct", response_model=schemas.ProductDetail)
+def correct_attribute(
+    product_id: str, body: schemas.AttributeCorrectionRequest, request: Request
+) -> schemas.ProductDetail:
+    store = _get_store(request)
+    rec = store.get(product_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"Product '{product_id}' not found")
+    if body.attribute not in rec.attributes:
+        raise HTTPException(
+            status_code=400, detail=f"Attribute '{body.attribute}' does not exist on product '{product_id}'"
+        )
+    updated = store.correct_attribute(product_id, body.attribute, body.value, curator=body.curator, notes=body.notes)
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Product '{product_id}' not found")
+    return _to_detail(store, updated)

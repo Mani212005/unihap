@@ -153,7 +153,7 @@ function syncQuickCommerce() {{
 }}
 
 function checkUniHAPConnection() {{
-  SpreadsheetApp.getUi().alert('UniHAP Engine: Connected\\nEndpoint: ' + UNIHAP_CONFIG.SERVER_URL + '\\nAPI Key: ' + UNIHAP_CONFIG.API_KEY.substring(0, 15) + '...\\nZero-Hallucination Guardrail: ACTIVE');
+  SpreadsheetApp.getUi().alert('UniHAP Engine: Connected\\nEndpoint: ' + UNIHAP_CONFIG.SERVER_URL + '\\nAPI Key: ' + UNIHAP_CONFIG.API_KEY.substring(0, 15) + '...');
 }}
 """
 

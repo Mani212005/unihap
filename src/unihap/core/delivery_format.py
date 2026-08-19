@@ -23,6 +23,7 @@ CLASSES:
 """
 
 import csv
+import io
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -212,11 +213,18 @@ class DeliveryFormatExporter:
         return row
 
     @classmethod
+    def export_to_csv_bytes(cls, records: List[EnrichedProductRecord]) -> bytes:
+        """Renders the 252-column delivery CSV entirely in memory, for HTTP streaming
+        (`GET /api/v1/catalog/export/csv`) rather than round-tripping through disk."""
+        buffer = io.StringIO(newline="")
+        writer = csv.DictWriter(buffer, fieldnames=DELIVERY_HEADERS)
+        writer.writeheader()
+        for r in records:
+            writer.writerow(cls.record_to_delivery_row(r))
+        return buffer.getvalue().encode("utf-8")
+
+    @classmethod
     def export_to_csv(cls, records: List[EnrichedProductRecord], output_path: Path):
         """Writes enriched records to 252-column CSV file."""
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(output_path, mode="w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=DELIVERY_HEADERS)
-            writer.writeheader()
-            for r in records:
-                writer.writerow(cls.record_to_delivery_row(r))
+        output_path.write_bytes(cls.export_to_csv_bytes(records))
