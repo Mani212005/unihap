@@ -3,9 +3,12 @@
 FILE: src/unihap/api/app.py
 MODULE: FastAPI Application Factory
 PURPOSE:
-    Builds the UniHAP REST API: runs the real 12-layer pipeline once against a
-    catalog file, wires the result into a ProductStore, and mounts the products/
-    metrics routers behind it. CORS is scoped to an explicit local-dev origin
+    Builds the UniHAP REST API and wires a ProductStore into it, then mounts the
+    products/metrics routers behind it. `catalog_file` is optional: with none given
+    the store starts empty (no catalog loaded) so evaluators see a blank first-run
+    state and must explicitly upload their own dataset or reset to the bundled
+    sample, rather than the API silently running the pipeline against a fixed
+    sample dataset on every startup. CORS is scoped to an explicit local-dev origin
     allowlist, never a wildcard.
 ==============================================================================
 """
@@ -27,7 +30,7 @@ DEFAULT_CORS_ORIGINS = [
 
 
 def create_app(
-    catalog_file: Path,
+    catalog_file: Optional[Path] = None,
     pipeline: Optional[UniHAPPipeline] = None,
     cors_origins: Optional[List[str]] = None,
 ) -> FastAPI:

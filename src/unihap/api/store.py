@@ -3,7 +3,8 @@
 FILE: src/unihap/api/store.py
 MODULE: REST API Product Store
 PURPOSE:
-    Loads a catalog through the real 12-layer UniHAPPipeline once at API startup
+    Runs a catalog through the real 12-layer UniHAPPipeline - on an explicit upload,
+    a `/catalog/reset`, or optionally once at API startup if `--catalog` was passed -
     and serves the resulting EnrichedProductRecord instances to the FastAPI routers.
     Approve/reject actions are thin wrappers around the same ReviewQueueManager the
     Streamlit UI and the MCP server already use - no second, divergent correction path.
@@ -30,11 +31,29 @@ class ApprovalMeta(TypedDict):
 
 
 class ProductStore:
-    """Serves a single pipeline run's records to the API and mediates HITL mutations."""
+    """Serves a single pipeline run's records to the API and mediates HITL mutations.
 
-    def __init__(self, pipeline: UniHAPPipeline, catalog_file: Path):
+    Starts with no catalog loaded (`is_loaded` False, `all()` empty, `last_result` None)
+    unless `catalog_file` is passed at construction - evaluators uploading their own
+    dataset must see an empty first-run state, not the bundled sample, so nothing runs
+    the pipeline automatically. `reload()` is the only thing that ever populates state,
+    triggered explicitly by an upload or a `/catalog/reset` call.
+    """
+
+    def __init__(self, pipeline: UniHAPPipeline, catalog_file: Optional[Path] = None):
         self.pipeline = pipeline
-        self.reload(catalog_file)
+        self.catalog_file: Optional[Path] = None
+        self.last_result: Optional[PipelineResult] = None
+        self._records: Dict[str, EnrichedProductRecord] = {}
+        self.loaded_at: Optional[datetime] = None
+        self._updated_at: Dict[str, datetime] = {}
+        self._approvals: Dict[str, ApprovalMeta] = {}
+        if catalog_file is not None:
+            self.reload(catalog_file)
+
+    @property
+    def is_loaded(self) -> bool:
+        return self.last_result is not None
 
     def reload(self, catalog_file: Path) -> PipelineResult:
         """Re-runs the pipeline against `catalog_file` and replaces the store's state.
@@ -62,10 +81,12 @@ class ProductStore:
         return self._records.get(row_id)
 
     def created_at(self, row_id: str) -> datetime:
-        return self.loaded_at
+        # Only ever called for a row_id present in `_records`, which is populated in
+        # lockstep with `loaded_at`, so this fallback never actually fires.
+        return self.loaded_at or datetime.now(timezone.utc)
 
     def updated_at(self, row_id: str) -> datetime:
-        return self._updated_at.get(row_id, self.loaded_at)
+        return self._updated_at.get(row_id) or self.loaded_at or datetime.now(timezone.utc)
 
     def approval_meta(self, row_id: str) -> ApprovalMeta:
         return self._approvals.get(row_id, {"approved_by": None, "approval_notes": None})

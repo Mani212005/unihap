@@ -87,7 +87,7 @@ export interface MetricsResponse {
   avg_confidence: number;
   avg_lov_conformance_pct: number;
   avg_provenance_coverage_pct: number;
-  last_updated: string;
+  last_updated: string | null;
   trend: TrendPoint[];
 }
 
@@ -136,9 +136,10 @@ export interface DeliveryPreviewResponse {
 // --- Catalog source control (Data Source panel + pipeline re-run) -------------------
 
 export interface CatalogSourceInfo {
-  filename: string;
+  loaded: boolean;
+  filename: string | null;
   is_bundled_sample: boolean;
-  loaded_at: string;
+  loaded_at: string | null;
   total_processed: number;
   auto_approved_count: number;
   needs_review_count: number;

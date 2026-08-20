@@ -6,10 +6,21 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - Dependencies are managed with `uv`. `uv sync` installs runtime deps; `uv sync --extra dev` also
   installs `pytest`/`ruff`/etc. Run commands via `uv run <cmd>` (e.g. `uv run pytest`, `uv run unihap ...`).
 - `unihap api` (`src/unihap/api/`) is the FastAPI REST backend for the Next.js HITL frontend
-  (frontend lives in a separate PR, not in this tree under `frontend/`). It runs the real
-  `UniHAPPipeline` once at startup against `--catalog` and serves the result from an in-memory
-  `ProductStore` (`src/unihap/api/store.py`) - there is no database. Endpoints and their request/
-  response shapes are defined in `src/unihap/api/schemas.py` and `src/unihap/api/routers/`.
+  (`frontend/`, a separate Next.js app with its own `package.json`/`node_modules`). The API
+  starts with **no catalog loaded** (`ProductStore.is_loaded` False, every list/metrics endpoint
+  degrades to empty/zero, `GET /api/v1/catalog/source` reports `{"loaded": false, ...}`) unless
+  `unihap api --catalog <path>` is passed explicitly - it never auto-runs the bundled sample on
+  startup, since evaluators are expected to upload their own dataset. `ProductStore.reload()`
+  (`src/unihap/api/store.py`) is the only thing that ever populates state, triggered by an
+  explicit `/catalog/upload` or `/catalog/reset` (the latter is the one deliberate exception that
+  still targets `DEFAULT_CATALOG_PATH`, the bundled sample, by design). The frontend mirrors this:
+  every page that needs product data (`/catalog`, `/output`, `/syndication`, `/benchmark`,
+  `/catalog/[id]`) checks `useCatalogSourceQuery().data.loaded` (or an equivalent zero-count check)
+  and renders `components/common/no-catalog-empty-state.tsx` instead of an empty/broken table;
+  `/knowledge-graph` is the one page that does NOT need this gate, since its taxonomy schema comes
+  from `pipeline.graph` and is independent of any uploaded catalog. It serves the result from an
+  in-memory `ProductStore` (`src/unihap/api/store.py`) - there is no database. Endpoints and their
+  request/response shapes are defined in `src/unihap/api/schemas.py` and `src/unihap/api/routers/`.
   Approve/reject/bulk-action mutations go through `ReviewQueueManager.apply_human_correction` /
   `apply_human_rejection` (`src/unihap/layers/l10_hitl/review_queue.py`) - the same mechanism the
   Streamlit UI and MCP server use - and deliberately do NOT call `CurationStore.record_correction`,

@@ -26,6 +26,8 @@ export function DataSourcePanel() {
     return <Skeleton className="h-[72px] w-full" />;
   }
 
+  const { loaded } = source.data;
+
   return (
     <Card className="px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -33,11 +35,11 @@ export function DataSourcePanel() {
           <div>
             <div className="flex items-center gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Data Source</p>
-              <Badge tone={source.data.is_bundled_sample ? "neutral" : "pending"}>
-                {source.data.is_bundled_sample ? "Bundled sample" : "Custom upload"}
+              <Badge tone={!loaded ? "pending" : source.data.is_bundled_sample ? "neutral" : "pending"}>
+                {!loaded ? "None loaded" : source.data.is_bundled_sample ? "Bundled sample" : "Custom upload"}
               </Badge>
             </div>
-            <p className="mt-1 font-mono text-sm text-text-primary">{source.data.filename}</p>
+            <p className="mt-1 font-mono text-sm text-text-primary">{loaded ? source.data.filename : "No catalog uploaded yet"}</p>
           </div>
         </div>
 
@@ -48,13 +50,15 @@ export function DataSourcePanel() {
               Running 12-layer pipeline on {upload.isPending ? "uploaded" : "bundled"} catalog… this can take a
               moment.
             </span>
-          ) : (
+          ) : loaded ? (
             <span className="flex items-center gap-2 text-xs text-text-muted">
               <CheckCircle2 size={14} className="text-status-approved-text" />
               {source.data.total_processed.toLocaleString()} processed in {source.data.execution_time_seconds}s ·{" "}
               {source.data.auto_approved_count} auto-approved · {source.data.needs_review_count} needs review ·{" "}
               {source.data.rejected_count} rejected
             </span>
+          ) : (
+            <span className="text-xs text-text-muted">Upload a CSV/XLSX file, or load the bundled sample, to run the 12-layer pipeline.</span>
           )}
 
           <div className="flex items-center gap-2">
