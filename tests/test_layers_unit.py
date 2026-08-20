@@ -110,6 +110,25 @@ def test_layer_2_classification_funnel():
     assert cp3.fine_category == "Sanding Belts"
 
 
+def test_layer_2_classification_does_not_misfire_on_bare_brand_name():
+    """A dishwasher-brand keyword alone must not force a Dishwashers classification
+    for products that are clearly a different appliance category."""
+    classifier = ProductClassifier()
+
+    cp1 = classifier.classify("Whirlpool French Door Refrigerator with Ice Maker")
+    assert cp1.fine_category != "Dishwashers"
+    assert cp1.fine_category == "Refrigerators"
+
+    cp2 = classifier.classify("Frigidaire 30 in. Freestanding Gas Range with Self-Cleaning Oven")
+    assert cp2.fine_category != "Dishwashers"
+    assert cp2.fine_category == "Ranges & Ovens"
+
+    # Genuine dishwasher-specific terms must still classify correctly.
+    cp3 = classifier.classify("Whirlpool Front Control Built-In Dishwasher, 47 dBA")
+    assert cp3.department == "Appliances"
+    assert cp3.fine_category == "Dishwashers"
+
+
 def test_layer_3_knowledge_graph_and_synonyms():
     graph = TaxonomyGraph()
     kitchen_attrs = graph.get_allowed_attributes("Plumbing > Faucets > Kitchen Faucets")
