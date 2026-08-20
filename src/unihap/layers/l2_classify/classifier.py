@@ -219,8 +219,6 @@ TAXONOMY_DICTIONARY: List[Dict] = [
             "ss dishwasher",
             "pdsh",
             "wdts",
-            "frigidaire",
-            "whirlpool",
             "appliance",
         ],
     },
@@ -448,7 +446,7 @@ Return valid JSON with format:
                 confidence=0.90,
                 stage="embedding",
             )
-        if "dishwasher" in full_text or "appliance" in full_text or "frigidaire" in full_text:
+        if "dishwasher" in full_text or "appliance" in full_text:
             return Classpath(
                 department="Appliances",
                 category_class="Large Appliances",
