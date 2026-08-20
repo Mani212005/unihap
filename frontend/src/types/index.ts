@@ -37,20 +37,24 @@ export interface ProductSummary {
   manufacturer: string;
   classpath: string;
   department: string;
+  category_class: string;
+  fine_category: string;
   confidence: number;
   status: BackendStatus;
   evidence_count: number;
   attribute_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProductDetail extends ProductSummary {
   manufacturer_domain: string | null;
   spec_source_url: string | null;
   manufacturer_confidence: number;
   lov_conformance_pct: number;
   provenance_coverage_pct: number;
+  image_count: number;
+  spec_sheet_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductDetail extends ProductSummary {
   attributes: AttributeOut[];
   descriptions: DescriptionSetOut;
   audit_trail: string[];
@@ -118,6 +122,15 @@ export interface AttributeCorrectionRequest {
   value: string;
   curator: string;
   notes?: string;
+}
+
+export interface DeliveryPreviewResponse {
+  columns: string[];
+  rows: Record<string, string>[];
+  total: number;
+  page: number;
+  limit: number;
+  has_next: boolean;
 }
 
 // --- Catalog source control (Data Source panel + pipeline re-run) -------------------

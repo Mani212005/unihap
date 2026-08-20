@@ -32,8 +32,23 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   products/metrics: routers call straight through to the real `UniHAPPipeline`/`ReviewQueueManager`/
   `CurationStore`/`ScaleEngine`/`SchemaOrgExporter`/`SheetsSyncManager`/`ChannelSyndicator` - no
   second data path. The Next.js frontend mirrors this 1:1 under `frontend/src/app/` (`/catalog`,
-  `/knowledge-graph`, `/benchmark`, `/settings`, `/syndication`) plus a per-product attribute
-  correction form on `/catalog/[id]`.
+  `/output`, `/knowledge-graph`, `/benchmark`, `/settings`, `/syndication`) plus a per-product
+  attribute correction form on `/catalog/[id]`. Every page is wrapped in a persistent sidebar
+  (`components/layout/page-shell.tsx` + `sidebar.tsx`) with two nav tiers: normal (Catalog,
+  Output, Syndication, Settings) and admin (Knowledge Graph, Benchmark) - admin routes stay
+  directly reachable by URL regardless of role, only their nav entries are gated. The active
+  role is a `localStorage`-backed UI preference (`hooks/use-role.ts`, set from the Settings
+  page's "Role" card), not real auth. `/output` previews the same 252-column delivery grid the
+  catalog page's CSV download produces, via a paginated JSON endpoint (`GET /api/v1/catalog/
+  export/preview`, reusing `DeliveryFormatExporter.record_to_delivery_row` directly rather than
+  a second CSV-parsing path). The catalog table's column set and its Settings-page visibility
+  picker are both driven by the id list in `frontend/src/lib/catalog-columns.ts`; keep new
+  `EnrichedProductRecord` scalar fields flowing through `_to_summary` in `api/routers/
+  products.py` (which populates `ProductSummary`) and into that column list together. Any
+  `localStorage`-backed setting read by more than one simultaneously-mounted component (role,
+  column visibility, the sync token's masked last-4) must go through `hooks/use-local-
+  storage.ts`'s `useSyncExternalStore`-based store, not a fresh `useState`, or sibling
+  components won't see each other's writes without a full reload.
 - Streamlit's confidence-threshold/Groq-model/temperature/JSON-mode widgets (`ui/app.py:491-509`)
   are **not wired to the pipeline** - `QualityValidator` hardcodes `auto_thresh=0.85`/
   `review_thresh=0.55` regardless of `settings.confidence_auto_approve`/`confidence_needs_review`
@@ -46,6 +61,13 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - `SheetsSyncManager` (`core/sheets_sync.py`) is a known demo stub, not a real Sheets/Excel
   integration - see the open captain decision `unihap-deep-audit-decision-sheets-sync-real-
   implementation`. Do not extend it into a real integration without that decision being resolved.
+  Its `get_or_create_default_key()` (used wherever a token needs to be embedded in a generated
+  script) always returns the *first* key ever written to `data/api_keys.json`, while
+  `generate_api_key()` (the frontend's "Generate Token" action) always appends a new one
+  without deactivating earlier keys - the two can point at different live tokens. The
+  frontend's masked "Live API Token" display (`frontend/src/components/settings/sync-
+  panel.tsx`) intentionally tracks only the explicitly-generated key for this reason rather
+  than resyncing from whatever key a script-generation fetch happens to embed.
 
 ## Maintaining this file
 

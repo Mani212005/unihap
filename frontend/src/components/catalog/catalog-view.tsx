@@ -9,6 +9,7 @@ import { ProductTable } from "@/components/catalog/product-table";
 import { ErrorState } from "@/components/common/error-state";
 import { Pagination } from "@/components/common/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCatalogColumns } from "@/hooks/use-catalog-columns";
 import { useCuratorSettings } from "@/hooks/use-curator-settings";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useProductsQuery } from "@/hooks/use-products";
@@ -23,6 +24,7 @@ export function CatalogView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { defaultPageSize } = useCuratorSettings();
+  const { visibleSet } = useCatalogColumns();
 
   const params = useMemo(() => parseListParams((key) => searchParams.get(key)), [searchParams]);
 
@@ -77,7 +79,7 @@ export function CatalogView() {
       <div>
         <h1 className="text-[32px] font-bold text-text-primary">Catalog</h1>
         <p className="mt-1 text-sm text-text-muted">
-          {query.data ? `${query.data.total.toLocaleString()} records in the pipeline.` : "Loading records…"}
+          {query.data ? `${query.data.total.toLocaleString()} records.` : "Loading…"}
         </p>
       </div>
 
@@ -114,6 +116,7 @@ export function CatalogView() {
             onToggleRow={toggleRow}
             onToggleAll={toggleAll}
             revealKey={`${params.page}-${params.limit}-${params.status}-${params.search}-${params.sort}`}
+            visibleColumns={visibleSet}
           />
           <Pagination
             page={query.data.page}

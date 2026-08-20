@@ -7,14 +7,6 @@ export const SORT_OPTIONS = [
   { value: "created_desc", label: "Newest First" },
 ] as const;
 
-export const NAV_LINKS = [
-  { href: "/catalog", label: "Catalog" },
-  { href: "/knowledge-graph", label: "Knowledge Graph" },
-  { href: "/benchmark", label: "Benchmark" },
-  { href: "/syndication", label: "Syndication" },
-  { href: "/settings", label: "Settings" },
-] as const;
-
 export const DEFAULT_CURATOR_NAME = "curator";
 export const DEFAULT_PAGE_SIZE = 25;
 
