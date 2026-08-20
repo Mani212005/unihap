@@ -7,9 +7,11 @@ import { CatalogToolbar } from "@/components/catalog/catalog-toolbar";
 import { DataSourcePanel } from "@/components/catalog/data-source-panel";
 import { ProductTable } from "@/components/catalog/product-table";
 import { ErrorState } from "@/components/common/error-state";
+import { NoCatalogEmptyState } from "@/components/common/no-catalog-empty-state";
 import { Pagination } from "@/components/common/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCatalogColumns } from "@/hooks/use-catalog-columns";
+import { useCatalogSourceQuery } from "@/hooks/use-catalog-source";
 import { useCuratorSettings } from "@/hooks/use-curator-settings";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useProductsQuery } from "@/hooks/use-products";
@@ -58,6 +60,8 @@ export function CatalogView() {
   }, [debouncedSearch, params.search]);
 
   const query = useProductsQuery(params);
+  const catalogSource = useCatalogSourceQuery();
+  const noCatalogLoaded = catalogSource.data ? !catalogSource.data.loaded : false;
 
   function toggleRow(id: string) {
     setSelected((prev) => {
@@ -85,47 +89,53 @@ export function CatalogView() {
 
       <DataSourcePanel />
 
-      <CatalogToolbar
-        search={searchDraft}
-        onSearchChange={setSearchDraft}
-        status={params.status ?? "all"}
-        onStatusChange={(status: CatalogFilterStatus) => updateParams({ status, page: 1 })}
-        sort={params.sort ?? "confidence_desc"}
-        onSortChange={(sort) => updateParams({ sort })}
-      />
-
-      <BulkActionBar selectedIds={Array.from(selected)} onClear={() => setSelected(new Set())} />
-
-      {query.isError ? (
-        <ErrorState
-          title="Can't reach the UniHAP API"
-          description="Start the backend so the catalog has live data to show."
-          hint="uv run unihap api"
-        />
-      ) : query.isLoading || !query.data ? (
-        <div className="space-y-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-14 w-full" />
-          ))}
-        </div>
+      {noCatalogLoaded ? (
+        <NoCatalogEmptyState description="Upload a CSV or XLSX file above, or load the bundled sample, to populate the catalog." />
       ) : (
         <>
-          <ProductTable
-            items={query.data.items}
-            selected={selected}
-            onToggleRow={toggleRow}
-            onToggleAll={toggleAll}
-            revealKey={`${params.page}-${params.limit}-${params.status}-${params.search}-${params.sort}`}
-            visibleColumns={visibleSet}
+          <CatalogToolbar
+            search={searchDraft}
+            onSearchChange={setSearchDraft}
+            status={params.status ?? "all"}
+            onStatusChange={(status: CatalogFilterStatus) => updateParams({ status, page: 1 })}
+            sort={params.sort ?? "confidence_desc"}
+            onSortChange={(sort) => updateParams({ sort })}
           />
-          <Pagination
-            page={query.data.page}
-            limit={query.data.limit}
-            total={query.data.total}
-            hasNext={query.data.has_next}
-            onPageChange={(page) => updateParams({ page })}
-            onLimitChange={(limit) => updateParams({ limit, page: 1 })}
-          />
+
+          <BulkActionBar selectedIds={Array.from(selected)} onClear={() => setSelected(new Set())} />
+
+          {query.isError ? (
+            <ErrorState
+              title="Can't reach the UniHAP API"
+              description="Start the backend so the catalog has live data to show."
+              hint="uv run unihap api"
+            />
+          ) : query.isLoading || !query.data ? (
+            <div className="space-y-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Skeleton key={i} className="h-14 w-full" />
+              ))}
+            </div>
+          ) : (
+            <>
+              <ProductTable
+                items={query.data.items}
+                selected={selected}
+                onToggleRow={toggleRow}
+                onToggleAll={toggleAll}
+                revealKey={`${params.page}-${params.limit}-${params.status}-${params.search}-${params.sort}`}
+                visibleColumns={visibleSet}
+              />
+              <Pagination
+                page={query.data.page}
+                limit={query.data.limit}
+                total={query.data.total}
+                hasNext={query.data.has_next}
+                onPageChange={(page) => updateParams({ page })}
+                onLimitChange={(limit) => updateParams({ limit, page: 1 })}
+              />
+            </>
+          )}
         </>
       )}
     </div>

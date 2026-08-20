@@ -3,6 +3,7 @@
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { ErrorState } from "@/components/common/error-state";
+import { NoCatalogEmptyState } from "@/components/common/no-catalog-empty-state";
 import { ScrollReveal } from "@/components/common/scroll-reveal";
 import {
   AmazonChannelPanel,
@@ -49,6 +50,8 @@ export function SyndicationView() {
         />
       ) : products.isLoading || !products.data ? (
         <Skeleton className="h-96 w-full" />
+      ) : products.data.total === 0 ? (
+        <NoCatalogEmptyState description="Upload a catalog to generate Amazon, Quick Commerce, B2B Industrial, and Shopify D2C syndication payloads." />
       ) : (
         <div className="flex flex-col gap-6">
           <ScrollReveal>

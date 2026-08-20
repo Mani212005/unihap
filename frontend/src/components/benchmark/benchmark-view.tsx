@@ -2,11 +2,13 @@
 
 import { AlertTriangle } from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
+import { NoCatalogEmptyState } from "@/components/common/no-catalog-empty-state";
 import { ScrollReveal } from "@/components/common/scroll-reveal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui/stat-card";
 import { useGroundTruthBenchmarkQuery } from "@/hooks/use-benchmark";
+import { useCatalogSourceQuery } from "@/hooks/use-catalog-source";
 
 const PARITY_ROWS = [
   { key: "manufacturer_accuracy_pct", label: "Manufacturer Match Accuracy" },
@@ -20,6 +22,8 @@ const PARITY_ROWS = [
 
 export function BenchmarkView() {
   const { data, isLoading, isError } = useGroundTruthBenchmarkQuery();
+  const catalogSource = useCatalogSourceQuery();
+  const noCatalogLoaded = catalogSource.data ? !catalogSource.data.loaded : false;
 
   return (
     <div>
@@ -30,7 +34,9 @@ export function BenchmarkView() {
         </p>
       </div>
 
-      {isError ? (
+      {noCatalogLoaded ? (
+        <NoCatalogEmptyState description="Upload a catalog to evaluate it against the ground-truth delivery dataset." />
+      ) : isError ? (
         <ErrorState
           title="Can't load the ground truth benchmark"
           description="Either the API is unreachable, or the ground truth dataset is not available on this server."

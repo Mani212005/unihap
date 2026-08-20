@@ -8,7 +8,11 @@ import { cn } from "@/lib/utils";
 export default function ProductNotFound() {
   return (
     <PageShell>
-      <EmptyState icon={PackageX} title="Record not found" description="This product may have been removed or the ID is incorrect." />
+      <EmptyState
+        icon={PackageX}
+        title="Record not found"
+        description="This product may have been removed, the ID is incorrect, or no catalog is currently loaded."
+      />
       <div className="mt-6 flex justify-center">
         <Link href="/catalog" className={cn(buttonVariants({ variant: "outline" }))}>
           Back to Catalog

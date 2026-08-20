@@ -123,7 +123,7 @@ class MetricsResponse(BaseModel):
     avg_confidence: float
     avg_lov_conformance_pct: float
     avg_provenance_coverage_pct: float
-    last_updated: datetime
+    last_updated: Optional[datetime] = None
     trend: List[TrendPoint]
 
 
@@ -169,14 +169,20 @@ class DeliveryPreviewResponse(BaseModel):
 
 
 class CatalogSourceInfo(BaseModel):
-    filename: str
-    is_bundled_sample: bool
-    loaded_at: datetime
-    total_processed: int
-    auto_approved_count: int
-    needs_review_count: int
-    rejected_count: int
-    execution_time_seconds: float
+    """`loaded=False` is the API's genuine first-run/no-catalog state (see
+    `ProductStore.is_loaded`): every field below it is meaningless until a user
+    uploads a catalog or resets to the bundled sample, so they default to empty/zero
+    rather than being omitted."""
+
+    loaded: bool
+    filename: Optional[str] = None
+    is_bundled_sample: bool = False
+    loaded_at: Optional[datetime] = None
+    total_processed: int = 0
+    auto_approved_count: int = 0
+    needs_review_count: int = 0
+    rejected_count: int = 0
+    execution_time_seconds: float = 0.0
 
 
 # --- Knowledge Graph Visualizer ------------------------------------------------------

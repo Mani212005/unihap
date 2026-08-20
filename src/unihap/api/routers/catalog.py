@@ -32,7 +32,10 @@ def _get_store(request: Request) -> ProductStore:
 
 
 def _to_source_info(store: ProductStore) -> schemas.CatalogSourceInfo:
+    if not store.is_loaded or store.catalog_file is None or store.last_result is None:
+        return schemas.CatalogSourceInfo(loaded=False)
     return schemas.CatalogSourceInfo(
+        loaded=True,
         filename=store.catalog_file.name,
         is_bundled_sample=store.catalog_file.resolve() == DEFAULT_CATALOG_PATH.resolve(),
         loaded_at=store.loaded_at,

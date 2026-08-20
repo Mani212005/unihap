@@ -262,11 +262,13 @@ def mcp(
 
 @app.command()
 def api(
-    catalog: Path = typer.Option(
-        Path("data/raw/unihack_sample_input.csv"),
+    catalog: Optional[Path] = typer.Option(
+        None,
         "--catalog",
         "-c",
-        help="Path to catalog dataset to load into the API's product store",
+        help="Path to a catalog dataset to load into the API's product store at startup. "
+        "Omit to start with no catalog loaded - evaluators upload their own dataset "
+        "from the UI, or hit POST /api/v1/catalog/reset to load the bundled sample.",
     ),
     host: str = typer.Option("0.0.0.0", "--host", help="Bind host"),
     port: int = typer.Option(8000, "--port", "-p", help="Bind port"),
@@ -281,14 +283,14 @@ def api(
 
     from unihap.api.app import create_app
 
-    if not catalog.exists():
+    if catalog is not None and not catalog.exists():
         console.print(f"[red]Error: Catalog file '{catalog}' not found.[/red]")
         raise typer.Exit(code=1)
 
     console.print(
         Panel.fit(
             f"[bold cyan]UniHAP REST API — HITL Review Backend[/bold cyan]\n"
-            f"[dim]Catalog: {catalog}[/dim]\n"
+            f"[dim]Catalog: {catalog if catalog else 'none loaded - upload a dataset from the UI'}[/dim]\n"
             f"[dim]Listening on http://{host}:{port}[/dim]"
         )
     )
