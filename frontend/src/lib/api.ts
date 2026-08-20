@@ -8,6 +8,7 @@ import type {
   BulkActionResult,
   CatalogSourceInfo,
   D2CShopifyPayload,
+  DeliveryPreviewResponse,
   GroundTruthBenchmarkResponse,
   KnowledgeGraphSchemasResponse,
   ListProductsParams,
@@ -162,6 +163,11 @@ export const api = {
     downloadBlob(blob, "unihap_252_column_delivery.csv");
   },
 
+  getDeliveryPreview(params: { page: number; limit: number }): Promise<DeliveryPreviewResponse> {
+    const query = buildQuery({ page: params.page, limit: params.limit });
+    return apiFetch<DeliveryPreviewResponse>(`/api/v1/catalog/export/preview${query}`);
+  },
+
   // --- Knowledge Graph Visualizer -------------------------------------------------------
 
   getKnowledgeGraphSchemas(): Promise<KnowledgeGraphSchemasResponse> {
@@ -245,6 +251,10 @@ export const catalogSourceKeys = {
   all: ["catalog-source"] as const,
 };
 
+export const deliveryPreviewKeys = {
+  page: (params: { page: number; limit: number }) => ["catalog", "export-preview", params] as const,
+};
+
 export const knowledgeGraphKeys = {
   all: ["knowledge-graph"] as const,
 };
@@ -259,11 +269,6 @@ export const systemConfigKeys = {
 
 export const schemaOrgPreviewKeys = {
   all: ["settings", "schema-org-preview"] as const,
-};
-
-export const syncKeys = {
-  apiKey: ["sync", "api-key"] as const,
-  snippets: ["sync", "snippets"] as const,
 };
 
 export const syndicationKeys = {

@@ -73,20 +73,24 @@ class ProductSummary(BaseModel):
     manufacturer: str
     classpath: str
     department: str
+    category_class: str
+    fine_category: str
     confidence: float
     status: str
     evidence_count: int
     attribute_count: int
-    created_at: datetime
-    updated_at: datetime
-
-
-class ProductDetail(ProductSummary):
     manufacturer_domain: Optional[str] = None
     spec_source_url: Optional[str] = None
     manufacturer_confidence: float
     lov_conformance_pct: float
     provenance_coverage_pct: float
+    image_count: int
+    spec_sheet_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProductDetail(ProductSummary):
     attributes: List[AttributeOut]
     descriptions: DescriptionSetOut
     audit_trail: List[str]
@@ -149,6 +153,19 @@ class AttributeCorrectionRequest(BaseModel):
 
 
 # --- Catalog source control (Data Source panel + pipeline re-run) -------------------
+
+
+class DeliveryPreviewResponse(BaseModel):
+    """A page of the same 252-column delivery grid `GET /catalog/export/csv` streams,
+    rendered as JSON rows so the Output page can preview it in a table without a second,
+    client-side CSV-parsing data path."""
+
+    columns: List[str]
+    rows: List[Dict[str, str]]
+    total: int
+    page: int
+    limit: int
+    has_next: bool
 
 
 class CatalogSourceInfo(BaseModel):

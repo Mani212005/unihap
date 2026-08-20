@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ConfidenceMeter } from "@/components/common/confidence-meter";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate, formatPct } from "@/lib/format";
 import type { ProductSummary } from "@/types";
 
 const columnHelper = createColumnHelper<ProductSummary>();
@@ -12,6 +13,10 @@ interface BuildColumnsArgs {
   allSelected: boolean;
   onToggleRow: (id: string) => void;
   onToggleAll: () => void;
+}
+
+function textCell(value: string | null) {
+  return <span className="text-sm text-text-muted">{value || "—"}</span>;
 }
 
 export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll }: BuildColumnsArgs) {
@@ -28,6 +33,7 @@ export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll }
           className="relative z-10"
         />
       ),
+      enableHiding: false,
     }),
     columnHelper.accessor("name", {
       header: "Product",
@@ -42,11 +48,15 @@ export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll }
           <p className="truncate font-mono text-xs text-text-faint">{row.original.sku}</p>
         </div>
       ),
+      enableHiding: false,
     }),
-    columnHelper.accessor("brand", {
-      header: "Brand",
-      cell: (info) => <span className="text-sm text-text-muted">{info.getValue()}</span>,
-    }),
+    columnHelper.accessor("sku", { header: "SKU", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("mpn", { header: "MPN", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("brand", { header: "Brand", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("manufacturer", { header: "Manufacturer", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("department", { header: "Department", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("category_class", { header: "Class", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("fine_category", { header: "Fine Category", cell: (info) => textCell(info.getValue()) }),
     columnHelper.accessor("classpath", {
       header: "Classification",
       cell: (info) => <span className="text-xs text-text-muted">{info.getValue()}</span>,
@@ -59,13 +69,53 @@ export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll }
       header: "Status",
       cell: (info) => <StatusBadge status={info.getValue()} />,
     }),
-    columnHelper.accessor("evidence_count", {
+    columnHelper.display({
+      id: "evidence",
       header: "Evidence",
-      cell: (info) => (
+      cell: ({ row }) => (
         <span className="font-mono tabular text-xs text-text-muted">
-          {info.getValue()}/{info.row.original.attribute_count}
+          {row.original.evidence_count}/{row.original.attribute_count}
         </span>
       ),
     }),
+    columnHelper.accessor("manufacturer_confidence", {
+      header: "Manufacturer Confidence",
+      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue() * 100)}</span>,
+    }),
+    columnHelper.accessor("lov_conformance_pct", {
+      header: "LOV Conformance",
+      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue())}</span>,
+    }),
+    columnHelper.accessor("provenance_coverage_pct", {
+      header: "Provenance Coverage",
+      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue())}</span>,
+    }),
+    columnHelper.accessor("manufacturer_domain", { header: "Manufacturer Domain", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("spec_source_url", {
+      header: "Spec Source URL",
+      cell: (info) =>
+        info.getValue() ? (
+          <a
+            href={info.getValue() ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+            className="relative z-10 truncate text-xs text-brand-text hover:underline"
+          >
+            {info.getValue()}
+          </a>
+        ) : (
+          textCell(null)
+        ),
+    }),
+    columnHelper.accessor("image_count", {
+      header: "Images",
+      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{info.getValue()}</span>,
+    }),
+    columnHelper.accessor("spec_sheet_count", {
+      header: "Spec Sheets",
+      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{info.getValue()}</span>,
+    }),
+    columnHelper.accessor("created_at", { header: "Created At", cell: (info) => textCell(formatDate(info.getValue())) }),
+    columnHelper.accessor("updated_at", { header: "Updated At", cell: (info) => textCell(formatDate(info.getValue())) }),
   ];
 }

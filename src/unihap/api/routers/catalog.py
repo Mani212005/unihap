@@ -19,7 +19,7 @@ from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFil
 
 from unihap.api import schemas
 from unihap.api.store import DEFAULT_CATALOG_PATH, ProductStore
-from unihap.core.delivery_format import DeliveryFormatExporter
+from unihap.core.delivery_format import DELIVERY_HEADERS, DeliveryFormatExporter
 
 router = APIRouter(prefix="/api/v1/catalog", tags=["catalog"])
 
@@ -104,4 +104,30 @@ def export_delivery_csv(request: Request) -> Response:
         content=csv_bytes,
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="unihap_252_column_delivery.csv"'},
+    )
+
+
+@router.get("/export/preview", response_model=schemas.DeliveryPreviewResponse)
+def preview_delivery_export(
+    request: Request,
+    page: int = 1,
+    limit: int = 25,
+) -> schemas.DeliveryPreviewResponse:
+    """JSON page of the same 252-column grid `export/csv` streams - the Output page's
+    table preview reads this instead of parsing the downloaded CSV client-side."""
+    page = max(page, 1)
+    limit = max(1, min(limit, 200))
+    store = _get_store(request)
+    records = store.all()
+    total = len(records)
+    start = (page - 1) * limit
+    page_records = records[start : start + limit]
+    rows = [DeliveryFormatExporter.record_to_delivery_row(r) for r in page_records]
+    return schemas.DeliveryPreviewResponse(
+        columns=DELIVERY_HEADERS,
+        rows=rows,
+        total=total,
+        page=page,
+        limit=limit,
+        has_next=start + limit < total,
     )

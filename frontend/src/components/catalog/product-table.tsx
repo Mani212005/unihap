@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { EmptyState } from "@/components/common/empty-state";
 import { buildColumns } from "@/components/catalog/product-table-columns";
 import { buildStagger, staggerItem } from "@/lib/animations";
+import { CATALOG_COLUMNS } from "@/lib/catalog-columns";
 import type { ProductSummary } from "@/types";
 
 interface ProductTableProps {
@@ -15,9 +16,10 @@ interface ProductTableProps {
   onToggleRow: (id: string) => void;
   onToggleAll: () => void;
   revealKey: string;
+  visibleColumns: Set<string>;
 }
 
-export function ProductTable({ items, selected, onToggleRow, onToggleAll, revealKey }: ProductTableProps) {
+export function ProductTable({ items, selected, onToggleRow, onToggleAll, revealKey, visibleColumns }: ProductTableProps) {
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
 
   const columns = useMemo(
@@ -25,7 +27,24 @@ export function ProductTable({ items, selected, onToggleRow, onToggleAll, reveal
     [selected, allSelected, onToggleRow, onToggleAll],
   );
 
-  const table = useReactTable({ data: items, columns, getCoreRowModel: getCoreRowModel() });
+  const columnVisibility = useMemo(() => {
+    // "select" and "name" are pinned (rendered unconditionally, not part of the picker) -
+    // every other id here comes from `CATALOG_COLUMNS`, the same list the picker in
+    // Settings renders, so this stays correct without introspecting react-table's
+    // internal column objects (whose `id` isn't populated on a raw accessor() def).
+    const visibility: Record<string, boolean> = {};
+    for (const { id } of CATALOG_COLUMNS) {
+      visibility[id] = visibleColumns.has(id);
+    }
+    return visibility;
+  }, [visibleColumns]);
+
+  const table = useReactTable({
+    data: items,
+    columns,
+    state: { columnVisibility },
+    getCoreRowModel: getCoreRowModel(),
+  });
 
   if (items.length === 0) {
     return <EmptyState icon={PackageSearch} title="No records match these filters" description="Try adjusting the search or status filter." />;
