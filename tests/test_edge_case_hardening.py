@@ -165,6 +165,49 @@ def test_ingest_xlsx_no_recoverable_header_raises_ingest_error():
         temp_path.unlink(missing_ok=True)
 
 
+def test_ingest_multiple_brand_columns_first_populated_wins():
+    """Regression test: a sheet with multiple brand-signal columns (E1_Brand,
+    Unilog_Brand, DIB_Brand) must not collapse them onto one duplicate-labeled
+    "Brand" column, which previously caused `Series.to_dict()` to silently keep
+    only the last-mapped column's value and discard the others. Real Trex rows in
+    the production dataset have E1_Brand populated with DIB_Brand blank; the old
+    behavior silently discarded "TREX" in favor of the blank DIB_Brand."""
+    content = "MPN,E1_Brand,Unilog_Brand,DIB_Brand,Description\n" "543302126,TREX,,,Decking board\n"
+    with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as f:
+        f.write(content)
+        temp_path = Path(f.name)
+
+    try:
+        records = CatalogIngestor().parse_file(temp_path)
+        assert len(records) == 1
+        assert records[0].raw_brand == "TREX"
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def test_ingest_brand_column_priority_order():
+    """Regression test: when more than one brand column is genuinely populated for
+    the same row, E1_Brand wins over Unilog_Brand, which wins over DIB_Brand."""
+    content = (
+        "MPN,E1_Brand,Unilog_Brand,DIB_Brand,Description\n"
+        "A1,E1Val,UnilogVal,DibVal,First\n"
+        "A2,,UnilogVal,DibVal,Second\n"
+        "A3,,,DibVal,Third\n"
+    )
+    with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as f:
+        f.write(content)
+        temp_path = Path(f.name)
+
+    try:
+        records = CatalogIngestor().parse_file(temp_path)
+        assert len(records) == 3
+        assert records[0].raw_brand == "E1Val"
+        assert records[1].raw_brand == "UnilogVal"
+        assert records[2].raw_brand == "DibVal"
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
 def test_entity_resolver_latin1_brand_file():
     """Verify L1 EntityResolver loads Latin-1 brand files without character corruption."""
     content = "Möbel Manufacturing\n"

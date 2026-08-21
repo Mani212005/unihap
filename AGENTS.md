@@ -93,19 +93,58 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - L4 (`layers/l4_discovery/discovery.py`) and L11 (`layers/l11_digital_assets/asset_manager.py`)
   only ever return a domain/URL that is either in the ~30-entry `KNOWN_MANUFACTURER_DOMAINS`
   trusted table or independently verified with a live HTTP request (Wikidata's official-website
-  claim and/or a Firecrawl search, then an HTTP HEAD/GET liveness check) - never a blind
-  string-guessed `f"{name}.com"` or `f"{mpn}_hero.jpg"`. Everything degrades to `None`/`[]` rather
-  than fabricating when nothing verifies, matching the "blank beats a fabricated value" rule
+  claim and/or a Firecrawl search, then an HTTP HEAD/GET liveness check, with an SSL-verify-then-
+  retry-without-verify fallback matching L5's `scraper.py`) - never a blind string-guessed
+  `f"{name}.com"` or `f"{mpn}_hero.jpg"`. That SSL retry has one carve-out worth knowing before
+  touching it: `_url_is_live` checks the exception message for "hostname mismatch" and fails
+  outright on it rather than retrying without verification - a hostname mismatch means the
+  server answering at that domain isn't configured to serve it at all (a different failure class
+  than an ordinary expired/self-signed/untrusted-CA cert on the real host), and retrying without
+  verification would silently swallow exactly the signal that catches cache-poisoning cases like
+  `trexcompany.com`/`cmtusa.com` (DNS resolves, but the cert covers an unrelated hostname).
+  Broadening that retry to cover hostname mismatches "for consistency" reintroduces the bug.
+  Everything degrades to `None`/`[]` rather than
+  fabricating when nothing verifies, matching the "blank beats a fabricated value" rule
   `ChannelSyndicator.to_b2b_industrial_payload`'s `unspsc_code`/`compliance_standards` already
   followed (`core/syndication.py`) - `cad_drawing_url`/`sds_sheet_url` there follow the same rule
-  now. This means every `pipeline.process_record()` call does real network I/O (Wikidata always;
-  Firecrawl only if `settings.firecrawl_api_key` is set) - the test suite is slower and non-zero-
-  cost with a real Firecrawl key in `.env`, and CI (no key) skips the Firecrawl calls but still
-  pays real Wikidata latency per unique manufacturer. `data/cache/manufacturer_domains.json` is a
-  gitignored on-disk cache of *verified* domains only; delete it if it ever gets seeded with a
-  guessed entry from a pre-fix run (it briefly was - `"Milwaukee Accessory": "milwaukeeaccessory.com"`
-  was the exact captain-reported broken link, and stale contaminated cache entries bypass
-  re-verification since a cache hit returns immediately).
+  now. A *freshly-discovered* domain must pass both DNS resolution and this liveness check before
+  being cached; an *already-cached* entry is only re-checked via cheap DNS on load (self-heals a
+  fully-dead domain without paying for a full HTTP check every run). This distinction matters
+  because DNS-only validation for freshly-discovered domains was a real, shipped regression once
+  (a domain can resolve fine while serving the wrong site, an expired/mismatched cert, or a parked
+  "for sale" page - confirmed live for both `"Milwaukee Accessory": "milwaukeeaccessory.com"` and
+  later `"Trex Company": "trexcompany.com"`) - if you ever find yourself relaxing the
+  freshly-discovered path back to DNS-only "for performance," don't; that's this exact regression.
+  `MANUFACTURER_NAME_ALIASES` in `discovery.py` aliases a short, evidence-grounded list of known
+  name-variant collisions (e.g. "Satco Products"/"Satco Prod Inc"/"Sat Prod"/"Festool USA") to the
+  trusted-table key of record, so they share one known-good domain instead of each independently
+  re-discovering and potentially landing on a different (and possibly broken) one - extend this
+  list only with a concrete repro, not a general fuzzy-matcher. Every Firecrawl call in either
+  file goes through `unihap.core.firecrawl_limiter.firecrawl_rate_limiter.acquire()` first - a
+  single process-wide token bucket shared across every `ConcurrentBatchRunner` worker thread,
+  sized from `settings.firecrawl_rate_limit_per_minute` (the account's live-measured ceiling was
+  11 req/min at last check; reconfirm live before changing the default, since account limits can
+  change). This is scoped to one process's worker pool, matching the report's framing (16
+  concurrent workers within one `pipeline.run()`) - it does *not* coordinate across multiple
+  separate pipeline runs/processes hitting the account simultaneously (e.g. two test runs, or two
+  API server instances); each paces itself to the configured rate independently, and concurrent
+  processes can still collectively exceed the real account limit. True cross-process coordination
+  would need shared external state (a file lock, Redis, etc.) - not built here since it wasn't
+  the reported problem (a single run's internal concurrency was). Without this limiter, concurrent
+  workers exhaust the account's budget within seconds of a real run starting, and those failures
+  used to be caught and logged only at DEBUG -
+  indistinguishable from a genuine "no source found" abstain; `unihap.core.rate_limit_errors
+  .is_rate_limit_error()` is what lets both call sites log a rate-limit failure at WARNING
+  instead. `ConcurrentBatchRunner`'s default `timeout_per_item_seconds` is 45s (not a flat 10s)
+  specifically so a row has room to wait for a rate-limiter token without the timeout discarding a
+  call the limiter made succeed by waiting (`ThreadPoolExecutor` can't cancel the still-running
+  thread on timeout). This means every `pipeline.process_record()` call does real network I/O
+  (Wikidata always; Firecrawl only if `settings.firecrawl_api_key` is set) - the test suite is
+  slower and non-zero-cost with a real Firecrawl key in `.env`, and CI (no key) skips the
+  Firecrawl calls but still pays real Wikidata latency per unique manufacturer.
+  `data/cache/manufacturer_domains.json` is a gitignored on-disk cache of *verified* domains
+  only; if it ever gets seeded with a guessed/poisoned entry from a pre-fix run, delete that entry
+  (stale contaminated cache entries bypass re-verification since a cache hit returns immediately).
 - `SheetsSyncManager` (`core/sheets_sync.py`) is a known demo stub, not a real Sheets/Excel
   integration - see the open captain decision `unihap-deep-audit-decision-sheets-sync-real-
   implementation`. Do not extend it into a real integration without that decision being resolved.
@@ -128,6 +167,16 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   match (`l6_extraction/extractor.py`) is scoped to an attribute's own label line plus the next line
   (`_label_window()`), not the whole document - matching against the whole document let one
   attribute's value collide with a same-shaped substring elsewhere in a longer real page.
+- `CatalogIngestor.parse_file` (`layers/l0_ingest/ingest.py`) keeps every brand-like source
+  column (`E1_Brand`, `Unilog_Brand`, `DIB_Brand`, or any other header containing "brand") under
+  its own original name through the column-rename step rather than collapsing them all onto one
+  `"Brand"` target column - `Series.to_dict()` on a duplicate-labeled row silently keeps only the
+  last one, which used to discard real signal (confirmed live: real Trex rows have
+  `E1_Brand="TREX"` populated but it was silently dropped in favor of a blank `DIB_Brand`).
+  `pick_brand_value()` inside `parse_file` picks the first genuinely-populated one per row,
+  preferring `CatalogIngestor.BRAND_COLUMN_PRIORITY` (`E1_Brand` > `Unilog_Brand` > `DIB_Brand`)
+  before falling back to sheet order for any other brand-like column name. If you add a fourth
+  upstream brand source, add it to `BRAND_COLUMN_PRIORITY` rather than special-casing it.
 - The test suite stubs L5 by default: `tests/conftest.py`'s autouse `_stub_l5_scraper` fixture
   replaces `DocumentScraper.scrape_page_to_markdown` with static multi-category spec text for every
   test, so the broader suite (throughput, batching, classification, CSV export shape...) stays

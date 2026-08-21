@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     ollama_model: str = Field(default="gemma3:4b", alias="OLLAMA_MODEL")
 
     firecrawl_api_key: str | None = Field(default=None, alias="FIRECRAWL_API_KEY")
+    # Live-measured account ceiling was 11 req/min at last check (see CLAUDE.md); kept a
+    # notch below that as a safety margin rather than pinned exactly to the ceiling, since
+    # multiple pipeline workers/processes can draw on the same account concurrently.
+    firecrawl_rate_limit_per_minute: float = Field(default=10, alias="FIRECRAWL_RATE_LIMIT_PER_MINUTE")
     wikidata_user_agent: str = Field(
         default="UniHAP-CatalogBot/1.0 (contact@unihap.local)", alias="WIKIDATA_USER_AGENT"
     )

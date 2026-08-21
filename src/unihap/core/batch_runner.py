@@ -24,7 +24,14 @@ from unihap.core.models import EnrichedProductRecord, ProductRecord
 class ConcurrentBatchRunner:
     """Executes single-record pipeline transformations across a worker pool."""
 
-    def __init__(self, max_workers: int = 8, timeout_per_item_seconds: float = 10.0):
+    def __init__(self, max_workers: int = 8, timeout_per_item_seconds: float = 45.0):
+        # 45s (up from a flat 10s) accounts for the Firecrawl rate limiter
+        # (unihap.core.firecrawl_limiter) now pacing calls across all workers - a row
+        # needing 1-2 Firecrawl calls can legitimately wait several seconds per call for
+        # a token under real 16-worker concurrency before the request even goes out.
+        # Too short a timeout here would silently discard a call the rate limiter made
+        # succeed by waiting, replacing it with an empty fallback record anyway
+        # (ThreadPoolExecutor can't cancel the still-running thread on timeout).
         self.max_workers = max_workers
         self.timeout = timeout_per_item_seconds
 
@@ -52,7 +59,6 @@ class ConcurrentBatchRunner:
                 except Exception as e:
                     logger.error(f"[BatchRunner] Failed processing row '{rec.row_id}' (MPN: {rec.raw_mpn}): {e}")
                     # Construct clean fallback record so total count is 100% preserved
-                    from unihap.core.models import EnrichedProductRecord
                     fallback = EnrichedProductRecord(
                         row_id=rec.row_id,
                         mpn=rec.raw_mpn or "UNKNOWN_MPN",
