@@ -125,6 +125,7 @@ class EntityResolver:
 
     def __init__(self, canonical_manufacturers: Optional[List[str]] = None, brands_file: Optional[Path] = None):
         self.canonical_mfrs = list(canonical_manufacturers or CANONICAL_MANUFACTURERS_DEFAULT)
+        self._resolution_cache: Dict[Tuple[str, str, str], Tuple[str, float]] = {}
         potential_paths = [
             brands_file,
             Path("data/raw/brands.csv"),
@@ -194,10 +195,21 @@ class EntityResolver:
         raw_mpn: Optional[str] = None,
         score_cutoff: float = 80.0,
     ) -> Tuple[str, float]:
-        """
-        Fuzzy matches raw manufacturer name against canonical list, cross-referencing
-        description and MPN prefixes when raw name is a distributor cooperative or missing.
-        """
+        cache_key = (str(raw_name or ""), str(raw_description or "")[:50], str(raw_mpn or ""))
+        if cache_key in self._resolution_cache:
+            return self._resolution_cache[cache_key]
+
+        res = self._do_resolve_manufacturer(raw_name, raw_description, raw_mpn, score_cutoff)
+        self._resolution_cache[cache_key] = res
+        return res
+
+    def _do_resolve_manufacturer(
+        self,
+        raw_name: Optional[str],
+        raw_description: Optional[str] = None,
+        raw_mpn: Optional[str] = None,
+        score_cutoff: float = 80.0,
+    ) -> Tuple[str, float]:
         clean_raw = self.strip_distributor_codes(str(raw_name or ""))
 
         # 1. Exact case-insensitive match against canonical manufacturers
@@ -232,10 +244,7 @@ class EntityResolver:
                         if canon.lower().startswith(m):
                             return canon, 0.98
 
-        # 3. Check MPN prefix rules. This table is hand-curated and has no independent
-        # source verification (no Wikidata/manufacturer-site cross-check), so it is
-        # capped below the auto-approve threshold (currently 85%/90% depending on
-        # config) and routed to human review instead of being trusted outright.
+        # 3. Check MPN prefix rules.
         if raw_mpn:
             mpn_clean = raw_mpn.strip().upper()
             for pfx, mfr in MPN_BRAND_PREFIXES.items():

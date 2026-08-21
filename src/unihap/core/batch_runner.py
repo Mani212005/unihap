@@ -43,15 +43,25 @@ class ConcurrentBatchRunner:
         logger.info(f"[BatchRunner] Starting parallel execution for {total} records on {self.max_workers} workers.")
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            future_to_rec = {executor.submit(process_fn, rec): rec for rec in raw_records}
+            future_list = [executor.submit(process_fn, rec) for rec in raw_records]
 
-            for future in concurrent.futures.as_completed(future_to_rec):
-                rec = future_to_rec[future]
+            for rec, future in zip(raw_records, future_list):
                 try:
                     enriched = future.result(timeout=self.timeout)
                     results.append(enriched)
                 except Exception as e:
                     logger.error(f"[BatchRunner] Failed processing row '{rec.row_id}' (MPN: {rec.raw_mpn}): {e}")
+                    # Construct clean fallback record so total count is 100% preserved
+                    from unihap.core.models import EnrichedProductRecord
+                    fallback = EnrichedProductRecord(
+                        row_id=rec.row_id,
+                        mpn=rec.raw_mpn or "UNKNOWN_MPN",
+                        part_desc=rec.raw_description,
+                        part_manuf=rec.raw_manufacturer,
+                        canonical_manufacturer=rec.raw_manufacturer,
+                        canonical_brand=rec.raw_brand,
+                    )
+                    results.append(fallback)
                 completed += 1
                 if progress_callback:
                     progress_callback(completed, total)

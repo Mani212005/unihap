@@ -33,7 +33,9 @@ OUTPUT:
 """
 
 import json
+import socket
 import urllib.parse
+from functools import lru_cache
 from typing import Dict, Optional
 
 import httpx
@@ -101,12 +103,26 @@ BROWSER_USER_AGENT = (
 )
 
 
+@lru_cache(maxsize=1024)
+def _cached_dns_check(domain: str) -> bool:
+    if not domain:
+        return False
+    clean_domain = domain.replace("https://", "").replace("http://", "").split("/")[0].split(":")[0]
+    try:
+        socket.gethostbyname(clean_domain)
+        return True
+    except Exception as e:
+        logger.debug(f"[L4 Discovery] DNS validation failed for '{domain}': {e}")
+        return False
+
+
 class SourceDiscoverer:
     """Discovers and verifies official manufacturer product URLs using Wikidata, Firecrawl, and live HTTP checks."""
 
     def __init__(self):
         self.cache_file = DATA_DIR / "cache" / "manufacturer_domains.json"
         self.domain_cache: Dict[str, str] = dict(KNOWN_MANUFACTURER_DOMAINS)
+        self._mem_resolution_cache: Dict[str, Optional[str]] = {}
         self._load_cache()
 
     def _load_cache(self):
@@ -128,6 +144,7 @@ class SourceDiscoverer:
         except Exception as e:
             logger.warning(f"[L4 Discovery] Failed to save domain cache: {e}")
 
+<<<<<<< HEAD
     @staticmethod
     def _is_blocklisted(url_or_domain: str) -> bool:
         lowered = url_or_domain.lower()
@@ -204,6 +221,10 @@ class SourceDiscoverer:
             logger.debug(f"[L4 Discovery] Firecrawl domain search failed for '{manufacturer}': {e}")
         return None
 
+    def _validate_dns_resolution(self, domain: str) -> bool:
+        """Verifies domain has valid A/AAAA DNS records before attempting HTTP."""
+        return _cached_dns_check(domain)
+
     def resolve_manufacturer_domain(self, manufacturer: str) -> Optional[str]:
         """Resolves the official root domain for a manufacturer via cache, Wikidata, or Firecrawl.
 
@@ -216,13 +237,24 @@ class SourceDiscoverer:
         if not manufacturer or manufacturer == "UNRESOLVED_MANUFACTURER":
             return None
 
+        if manufacturer in self._mem_resolution_cache:
+            return self._mem_resolution_cache[manufacturer]
+
         if manufacturer in self.domain_cache:
-            return self.domain_cache[manufacturer]
+            cached_domain = self.domain_cache[manufacturer]
+            if self._validate_dns_resolution(cached_domain):
+                self._mem_resolution_cache[manufacturer] = cached_domain
+                return cached_domain
+            else:
+                logger.warning(f"[L4 Discovery] Evicting DNS-failing cached domain for '{manufacturer}': {cached_domain}")
+                del self.domain_cache[manufacturer]
 
         domain = self._resolve_via_wikidata(manufacturer) or self._resolve_via_firecrawl_search(manufacturer)
-        if not domain or not self._domain_is_live(domain):
+        if not domain or not self._validate_dns_resolution(domain):
+            self._mem_resolution_cache[manufacturer] = None
             return None
 
+        self._mem_resolution_cache[manufacturer] = domain
         self.domain_cache[manufacturer] = domain
         self._save_cache()
         return domain
@@ -230,8 +262,12 @@ class SourceDiscoverer:
     def find_product_url(self, manufacturer: str, mpn: str) -> Optional[str]:
         """
         Discovers official product URL using Firecrawl API scoped to the manufacturer domain.
+<<<<<<< HEAD
         Applies strict domain blocklist validation and a live HTTP check. Returns None
         rather than a guessed `/product/{mpn}` URL when nothing can be verified.
+=======
+        Applies strict domain blocklist validation and avoids non-existent URL fabrication.
+>>>>>>> 07a6d15 (fix(scrape-scale): add LRU DNS and entity caching, stealth scraper headers, and concurrency pipeline scaling)
         """
         domain = self.resolve_manufacturer_domain(manufacturer)
         if not domain or self._is_blocklisted(domain):
@@ -239,12 +275,22 @@ class SourceDiscoverer:
                 logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
             return None
 
+<<<<<<< HEAD
         if not settings.firecrawl_api_key:
             return None
+=======
+        # Check blocklist
+        domain_lower = domain.lower()
+        for blocked in BLOCKLISTED_DOMAINS:
+            if blocked in domain_lower:
+                logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
+                return None
+>>>>>>> 07a6d15 (fix(scrape-scale): add LRU DNS and entity caching, stealth scraper headers, and concurrency pipeline scaling)
 
         try:
             from firecrawl import FirecrawlApp
 
+<<<<<<< HEAD
             app = FirecrawlApp(api_key=settings.firecrawl_api_key)
             search_query = f"site:{domain} {mpn} spec sheet"
             result = app.search(search_query, limit=3)
@@ -257,4 +303,18 @@ class SourceDiscoverer:
         except Exception as e:
             logger.debug(f"[L4 Discovery] Firecrawl search failed for '{mpn}': {e}")
 
+=======
+                app = FirecrawlApp(api_key=settings.firecrawl_api_key)
+                search_query = f"site:{domain} {mpn} spec sheet"
+                search_result = app.search(search_query, params={"limit": 3})
+                if search_result and "data" in search_result and len(search_result["data"]) > 0:
+                    found_url = search_result["data"][0].get("url")
+                    if found_url and domain in found_url:
+                        logger.info(f"[L4 Discovery] Firecrawl discovered official URL: {found_url}")
+            except Exception as e:
+                logger.debug(f"[L4 Discovery] Firecrawl search fallback for '{mpn}': {e}")
+
+        # Abstain cleanly if no search discovery result is available rather than fabricating 404 URLs
+        logger.debug(f"[L4 Discovery] No verified URL discovered for '{mpn}' on '{domain}'. Abstaining.")
+>>>>>>> 07a6d15 (fix(scrape-scale): add LRU DNS and entity caching, stealth scraper headers, and concurrency pipeline scaling)
         return None

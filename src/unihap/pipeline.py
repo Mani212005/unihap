@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 from typing import Coroutine, Dict, List, Optional, Union
 
+from unihap.core.batch_runner import ConcurrentBatchRunner
 from unihap.core.logging import logger
 from unihap.core.models import EnrichedProductRecord, PipelineResult, ProductRecord, StatusTag
 from unihap.layers.l0_ingest import CatalogIngestor
@@ -199,16 +200,23 @@ class UniHAPPipeline:
         return enriched
 
     def run(
-        self, input_file: Union[str, Path], output_delivery_csv: Optional[Union[str, Path]] = None
+        self,
+        input_file: Union[str, Path],
+        output_delivery_csv: Optional[Union[str, Path]] = None,
+        max_workers: int = 16,
     ) -> PipelineResult:
-        """Executes full 12-layer pipeline on an input catalog file."""
+        """Executes full 12-layer pipeline on an input catalog file in parallel."""
         t0 = time.time()
         raw_records = self.ingestor.parse_file(input_file)
-        enriched_records: List[EnrichedProductRecord] = []
 
-        for rec in raw_records:
-            enriched = self.process_record(rec)
-            enriched_records.append(enriched)
+        if len(raw_records) <= 1:
+            enriched_records = [self.process_record(r) for r in raw_records]
+        else:
+            runner = ConcurrentBatchRunner(max_workers=max_workers)
+            enriched_records = runner.run_batch_parallel(
+                raw_records=raw_records,
+                process_fn=self.process_record,
+            )
 
         elapsed = time.time() - t0
 

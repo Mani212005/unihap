@@ -67,31 +67,49 @@ class DocumentScraper:
 
         logger.debug(f"[L5 DocIntel] Scraping page: {url}")
 
-        # Live HTTP scrape attempt
-        try:
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            }
-            async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client:
-                resp = await client.get(url, headers=headers)
-                if resp.status_code == 200:
-                    soup = BeautifulSoup(resp.text, "html.parser")
+        # Stealth browser headers
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Sec-Ch-Ua": '"Chromium";v="122", "Not(A:Brand";v="24", "Google Chrome";v="122"',
+            "Sec-Ch-Ua-Mobile": "?0",
+            "Sec-Ch-Ua-Platform": '"macOS"',
+            "Sec-Fetch-Dest": "document",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "cross-site",
+            "Upgrade-Insecure-Requests": "1",
+        }
 
-                    # Strip script and style elements
-                    for tag in soup(["script", "style", "nav", "footer", "header", "noscript"]):
-                        tag.extract()
+        # Live HTTP scrape attempt with SSL verification fallback
+        for verify_ssl in [True, False]:
+            try:
+                async with httpx.AsyncClient(timeout=4.0, follow_redirects=True, verify=verify_ssl) as client:
+                    resp = await client.get(url, headers=headers)
+                    if resp.status_code == 200:
+                        soup = BeautifulSoup(resp.text, "html.parser")
 
-                    text = soup.get_text(separator="\n")
-                    clean_lines = [line.strip() for line in text.splitlines() if line.strip()]
-                    clean_md = f"# Official Manufacturer Spec\n**Source URL**: {url}\n\n" + "\n".join(clean_lines[:150])
+                        # Strip script and style elements
+                        for tag in soup(["script", "style", "nav", "footer", "header", "noscript"]):
+                            tag.extract()
 
-                    # Cache result
-                    cache_path.write_text(clean_md, encoding="utf-8")
-                    return clean_md
-                logger.warning(f"[L5 DocIntel] Source unavailable for '{url}': HTTP {resp.status_code}")
-        except Exception as e:
-            logger.warning(f"[L5 DocIntel] Source unavailable for '{url}': {e}")
+                        text = soup.get_text(separator="\n")
+                        clean_lines = [line.strip() for line in text.splitlines() if line.strip()]
+                        clean_md = f"# Official Manufacturer Spec\n**Source URL**: {url}\n\n" + "\n".join(clean_lines[:150])
+
+                        # Cache result
+                        cache_path.write_text(clean_md, encoding="utf-8")
+                        return clean_md
+                    elif resp.status_code in [403, 404]:
+                        logger.warning(f"[L5 DocIntel] Source unavailable for '{url}': HTTP {resp.status_code}")
+                        break
+            except Exception as e:
+                err_str = str(e)
+                if verify_ssl and ("SSL" in err_str or "certificate" in err_str.lower()):
+                    logger.debug(f"[L5 DocIntel] SSL verification failed for '{url}', retrying with unverified SSL: {e}")
+                    continue
+                logger.warning(f"[L5 DocIntel] Source unavailable for '{url}': {e}")
+                break
 
         return None
 
