@@ -61,6 +61,13 @@ def reset_to_sample(request: Request) -> schemas.CatalogSourceInfo:
     return _to_source_info(store)
 
 
+@router.post("/clear", response_model=schemas.CatalogSourceInfo)
+def clear_catalog(request: Request) -> schemas.CatalogSourceInfo:
+    store = _get_store(request)
+    store.clear()
+    return _to_source_info(store)
+
+
 @router.post("/upload", response_model=schemas.CatalogSourceInfo)
 async def upload_catalog(request: Request, file: UploadFile = File(...)) -> schemas.CatalogSourceInfo:
     original_name = Path(file.filename or "").name

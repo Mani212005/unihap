@@ -160,6 +160,10 @@ export const api = {
     return apiUpload<CatalogSourceInfo>("/api/v1/catalog/upload", formData);
   },
 
+  clearCatalog(): Promise<CatalogSourceInfo> {
+    return apiFetch<CatalogSourceInfo>("/api/v1/catalog/clear", { method: "POST" });
+  },
+
   async downloadDeliveryCsv(): Promise<void> {
     const blob = await apiFetchBlob("/api/v1/catalog/export/csv");
     downloadBlob(blob, "unihap_252_column_delivery.csv");
