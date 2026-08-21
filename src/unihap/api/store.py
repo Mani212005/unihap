@@ -42,14 +42,25 @@ class ProductStore:
 
     def __init__(self, pipeline: UniHAPPipeline, catalog_file: Optional[Path] = None):
         self.pipeline = pipeline
+        self._reset_state()
+        if catalog_file is not None:
+            self.reload(catalog_file)
+
+    def _reset_state(self) -> None:
         self.catalog_file: Optional[Path] = None
         self.last_result: Optional[PipelineResult] = None
         self._records: Dict[str, EnrichedProductRecord] = {}
         self.loaded_at: Optional[datetime] = None
         self._updated_at: Dict[str, datetime] = {}
         self._approvals: Dict[str, ApprovalMeta] = {}
-        if catalog_file is not None:
-            self.reload(catalog_file)
+
+    def clear(self) -> None:
+        """Resets the store to the same empty, no-catalog-loaded state `__init__` starts
+        in - used by `POST /api/v1/catalog/clear` to let a user get back to a clean
+        slate without restarting the API process. Also clears the HITL review queue,
+        matching `reload`'s handling of stale row_id-keyed entries."""
+        self.pipeline.hitl_queue.queue.clear()
+        self._reset_state()
 
     @property
     def is_loaded(self) -> bool:

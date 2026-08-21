@@ -48,6 +48,20 @@ export function useResetCatalog() {
   });
 }
 
+export function useClearCatalog() {
+  const invalidate = useInvalidateAfterCatalogChange();
+  const announce = useLiveAnnouncer();
+
+  return useMutation({
+    mutationFn: () => api.clearCatalog(),
+    onSuccess: () => {
+      invalidate();
+      announce("Catalog cleared. Upload a file or reset to the bundled sample to continue.");
+    },
+    onError: () => announce("Clear failed. Please try again."),
+  });
+}
+
 export function useDownloadDeliveryCsv() {
   const announce = useLiveAnnouncer();
   return useMutation({

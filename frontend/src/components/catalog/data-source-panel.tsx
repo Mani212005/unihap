@@ -1,20 +1,27 @@
 "use client";
 
-import { CheckCircle2, Loader2, RotateCcw, Upload } from "lucide-react";
-import { useRef } from "react";
+import { CheckCircle2, Loader2, RotateCcw, Trash2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCatalogSourceQuery, useResetCatalog, useUploadCatalog } from "@/hooks/use-catalog-source";
+import { useCatalogSourceQuery, useClearCatalog, useResetCatalog, useUploadCatalog } from "@/hooks/use-catalog-source";
 
 export function DataSourcePanel() {
   const source = useCatalogSourceQuery();
   const upload = useUploadCatalog();
   const reset = useResetCatalog();
+  const clear = useClearCatalog();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
-  const running = upload.isPending || reset.isPending;
+  const running = upload.isPending || reset.isPending || clear.isPending;
+
+  function handleConfirmClear() {
+    clear.mutate(undefined, { onSuccess: () => setConfirmClearOpen(false) });
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -89,14 +96,44 @@ export function DataSourcePanel() {
               <RotateCcw size={14} />
               Reset to sample
             </Button>
+            <Button
+              variant="critical"
+              size="sm"
+              disabled={running || !loaded}
+              onClick={() => setConfirmClearOpen(true)}
+            >
+              <Trash2 size={14} />
+              Clear
+            </Button>
           </div>
         </div>
       </div>
-      {(upload.isError || reset.isError) && (
+      {(upload.isError || reset.isError || clear.isError) && (
         <p className="mt-3 text-xs font-semibold text-status-rejected-text">
-          {upload.error instanceof Error ? upload.error.message : reset.error instanceof Error ? reset.error.message : "Something went wrong."}
+          {upload.error instanceof Error
+            ? upload.error.message
+            : reset.error instanceof Error
+              ? reset.error.message
+              : clear.error instanceof Error
+                ? clear.error.message
+                : "Something went wrong."}
         </p>
       )}
+      <Modal open={confirmClearOpen} onClose={() => setConfirmClearOpen(false)} title="Clear all data?">
+        <p className="text-sm text-text-muted">
+          This removes the loaded catalog and all review progress. This can&apos;t be undone. Upload a file or
+          reset to the bundled sample to start again.
+        </p>
+        <div className="mt-5 flex items-center justify-end gap-2">
+          <Button variant="ghost" size="sm" disabled={clear.isPending} onClick={() => setConfirmClearOpen(false)}>
+            Cancel
+          </Button>
+          <Button variant="critical" size="sm" disabled={clear.isPending} onClick={handleConfirmClear}>
+            {clear.isPending ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+            Clear all data
+          </Button>
+        </div>
+      </Modal>
     </Card>
   );
 }

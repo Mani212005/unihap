@@ -27,7 +27,12 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   since these are record-level status decisions with no attribute-level corrections to persist;
   doing so would silently overwrite any real prior correction cached for that MPN in
   `data/curated_feedback.jsonl`. See the docstring in `store.py`'s `ProductStore.approve` for the
-  full reasoning.
+  full reasoning. `ProductStore.clear()` / `POST /api/v1/catalog/clear` resets the store back to
+  that exact same empty `__init__` state (factored into `_reset_state()`, shared by both) - the
+  one way to get back to the genuine no-catalog-loaded state without restarting the API process.
+  The frontend's Catalog page gates this behind a confirmation dialog (destructive, unlike
+  upload/reset which replace in place) and, once confirmed, falls through to the same
+  `NoCatalogEmptyState` a fresh app start renders.
 - Frontend/backend field-naming mismatches (frontend `id`/`sku`/`brand`/`classpath`/`department` vs.
   backend `row_id`/`mpn`/`canonical_brand`/nested `classification`) are reconciled only in
   `src/unihap/api/routers/products.py`'s `_to_summary`/`_to_detail` - never by renaming the frontend's
