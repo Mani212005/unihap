@@ -47,9 +47,16 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   attribute correction form on `/catalog/[id]`. Every page is wrapped in a persistent sidebar
   (`components/layout/page-shell.tsx` + `sidebar.tsx`) with two nav tiers: normal (Catalog,
   Output, Syndication, Settings) and admin (Knowledge Graph, Benchmark) - admin routes stay
-  directly reachable by URL regardless of role, only their nav entries are gated. The active
-  role is a `localStorage`-backed UI preference (`hooks/use-role.ts`, set from the Settings
-  page's "Role" card), not real auth. `/output` previews the same 252-column delivery grid the
+  directly reachable by URL regardless of role, only their nav entries are gated. `PageShell`
+  also wraps every page in `components/layout/auth-gate.tsx`, a demo login gate: unauthenticated
+  visits (typed URL or nav click) render the gate/login modal in place of page content instead of
+  redirecting. Login is a fixed-credential, client-only demo (`lib/auth.ts`'s
+  `findRoleForCredentials`, two hardcoded email/password pairs) that determines role and is
+  surfaced via `hooks/use-auth.ts` - `hooks/use-role.ts` now derives `{ role, isAdmin }` from that
+  auth state rather than its own storage key. There is no backend user store, session, or password
+  hashing; this is explicitly not real auth (disclaimer text in `components/auth/login-modal.tsx`
+  and `components/settings/account-status.tsx`, which replaced the old manual Role toggle with a
+  read-only display + logout). `/output` previews the same 252-column delivery grid the
   catalog page's CSV download produces, via a paginated JSON endpoint (`GET /api/v1/catalog/
   export/preview`, reusing `DeliveryFormatExporter.record_to_delivery_row` directly rather than
   a second CSV-parsing path). The catalog table's column set and its Settings-page visibility
