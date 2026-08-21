@@ -144,7 +144,6 @@ class SourceDiscoverer:
         except Exception as e:
             logger.warning(f"[L4 Discovery] Failed to save domain cache: {e}")
 
-<<<<<<< HEAD
     @staticmethod
     def _is_blocklisted(url_or_domain: str) -> bool:
         lowered = url_or_domain.lower()
@@ -262,12 +261,8 @@ class SourceDiscoverer:
     def find_product_url(self, manufacturer: str, mpn: str) -> Optional[str]:
         """
         Discovers official product URL using Firecrawl API scoped to the manufacturer domain.
-<<<<<<< HEAD
         Applies strict domain blocklist validation and a live HTTP check. Returns None
         rather than a guessed `/product/{mpn}` URL when nothing can be verified.
-=======
-        Applies strict domain blocklist validation and avoids non-existent URL fabrication.
->>>>>>> 07a6d15 (fix(scrape-scale): add LRU DNS and entity caching, stealth scraper headers, and concurrency pipeline scaling)
         """
         domain = self.resolve_manufacturer_domain(manufacturer)
         if not domain or self._is_blocklisted(domain):
@@ -275,22 +270,12 @@ class SourceDiscoverer:
                 logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
             return None
 
-<<<<<<< HEAD
         if not settings.firecrawl_api_key:
             return None
-=======
-        # Check blocklist
-        domain_lower = domain.lower()
-        for blocked in BLOCKLISTED_DOMAINS:
-            if blocked in domain_lower:
-                logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
-                return None
->>>>>>> 07a6d15 (fix(scrape-scale): add LRU DNS and entity caching, stealth scraper headers, and concurrency pipeline scaling)
 
         try:
             from firecrawl import FirecrawlApp
 
-<<<<<<< HEAD
             app = FirecrawlApp(api_key=settings.firecrawl_api_key)
             search_query = f"site:{domain} {mpn} spec sheet"
             result = app.search(search_query, limit=3)
@@ -303,18 +288,5 @@ class SourceDiscoverer:
         except Exception as e:
             logger.debug(f"[L4 Discovery] Firecrawl search failed for '{mpn}': {e}")
 
-=======
-                app = FirecrawlApp(api_key=settings.firecrawl_api_key)
-                search_query = f"site:{domain} {mpn} spec sheet"
-                search_result = app.search(search_query, params={"limit": 3})
-                if search_result and "data" in search_result and len(search_result["data"]) > 0:
-                    found_url = search_result["data"][0].get("url")
-                    if found_url and domain in found_url:
-                        logger.info(f"[L4 Discovery] Firecrawl discovered official URL: {found_url}")
-            except Exception as e:
-                logger.debug(f"[L4 Discovery] Firecrawl search fallback for '{mpn}': {e}")
-
-        # Abstain cleanly if no search discovery result is available rather than fabricating 404 URLs
         logger.debug(f"[L4 Discovery] No verified URL discovered for '{mpn}' on '{domain}'. Abstaining.")
->>>>>>> 07a6d15 (fix(scrape-scale): add LRU DNS and entity caching, stealth scraper headers, and concurrency pipeline scaling)
         return None
