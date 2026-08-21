@@ -9,6 +9,14 @@ PURPOSE:
     active-learning persistence isolated to a tmp_path so tests never touch the repo's
     real `data/curated_feedback.jsonl`, and likewise `taxonomy_store` isolated to a
     tmp_path so no test run ever writes the repo's real `data/taxonomy_overrides.json`.
+
+    `DocumentScraper.scrape_page_to_markdown` (L5) is stubbed out for every test
+    by default (see `_stub_l5_scraper` below) with static multi-category spec
+    text, since most of this suite (throughput, batching, classification, CSV
+    export shape, ...) is not about L5/L6 and must stay fast, offline, and
+    deterministic - not at the mercy of real third-party manufacturer sites'
+    current availability. Tests that specifically need the *real* HTTP scraper
+    (L5/L6 wiring itself) opt out with `@pytest.mark.real_network`.
 ==============================================================================
 """
 
@@ -19,10 +27,60 @@ from fastapi.testclient import TestClient
 
 from unihap.api.app import create_app
 from unihap.core.taxonomy_store import TaxonomyStore
+from unihap.layers.l5_document_intel.scraper import DocumentScraper
 from unihap.layers.l10_hitl.curation_store import CurationStore
 from unihap.pipeline import UniHAPPipeline
 
 SAMPLE_CATALOG = Path(__file__).parent.parent / "data" / "raw" / "sample_catalog.csv"
+
+# Static stand-in for a real scraped spec page, covering attributes across every
+# category in the sample fixtures (faucet/dishwasher/lighting/tools/decking) so
+# existing tests that were written against the old hardcoded pipeline.py block
+# keep seeing the same shape of data. This is deliberately NOT product-specific -
+# real per-product variation is exercised by the dedicated `real_network` tests.
+_STUB_SPEC_MARKDOWN = (
+    "# Spec Sheet\n"
+    "**Finish**: Matte Black\n"
+    "**Material**: Solid Brass\n"
+    "**Flow Rate**: 1.8 GPM\n"
+    "**Handle Count**: 1-Handle\n"
+    "**Series**: Professional Series\n"
+    "**Voltage Rating**: 120 V\n"
+    "**Amperage Rating**: 15 A\n"
+    "**Number of Wash Cycles**: 5\n"
+    "**Wattage**: 60 W\n"
+    "**Lumens**: 800 lm\n"
+    "**Bulb Base**: E26 Medium\n"
+    "**Color Temperature**: 2700 K\n"
+    "**Grit**: P120\n"
+    "**Belt Width**: 0.5 in\n"
+    "**Belt Length**: 18 in\n"
+    "**Blade Diameter**: 7-1/4 in\n"
+    "**Tooth Count**: 24T\n"
+    "**Blade Material**: Carbide Tipped\n"
+    "**Arbor Size**: 5/8 in\n"
+    "**Application**: Wood Cutting\n"
+    "**Edge Profile**: Grooved\n"
+    "**Color Family**: Brown\n"
+    "**Length**: 16 ft\n"
+    "**Width**: 5.5 in\n"
+    "**Thickness**: 0.94 in\n"
+)
+
+
+@pytest.fixture(autouse=True)
+def _stub_l5_scraper(request, monkeypatch):
+    """Stubs the real L5 HTTP scraper for every test except ones opting into
+    real network I/O via `@pytest.mark.real_network`."""
+    if request.node.get_closest_marker("real_network"):
+        yield
+        return
+
+    async def _fake_scrape(self, url):
+        return _STUB_SPEC_MARKDOWN
+
+    monkeypatch.setattr(DocumentScraper, "scrape_page_to_markdown", _fake_scrape)
+    yield
 
 
 @pytest.fixture

@@ -87,4 +87,5 @@ python_files = ["test_*.py"]
 asyncio_mode = "auto"
 markers = [
     "scalability: high-volume throughput/stability benchmarks (slow; excluded by default CI runs if desired)",
+    "real_network: exercises real HTTP scraping (L5) instead of the default test stub; slower and depends on network reachability",
 ]
