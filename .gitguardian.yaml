@@ -1,0 +1,14 @@
+version: 2
+
+secret:
+  # Ignore security incidents with the SHA256 of the occurrence obtained at output, or the
+  # secret itself. Both forms are supported: https://docs.gitguardian.com/ggshield-docs/configuration
+  ignored_matches:
+    # frontend/src/lib/auth.ts: intentional, hardcoded demo password for this evaluation
+    # build's client-side login gate (see the disclaimer in auth.ts, login-modal.tsx, and
+    # account-status.tsx). There is no backend user store or real authentication behind it,
+    # so the value is meant to be visible in source - evaluators need it to log in. GitGuardian
+    # incident 36444452 (Generic Password, 2 occurrences - both demo credential pairs share
+    # this password).
+    - name: Intentional demo login password in frontend/src/lib/auth.ts (not a real secret)
+      match: test@123
