@@ -88,6 +88,24 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   frontend's masked "Live API Token" display (`frontend/src/components/settings/sync-
   panel.tsx`) intentionally tracks only the explicitly-generated key for this reason rather
   than resyncing from whatever key a script-generation fetch happens to embed.
+- `DocumentScraper` (L5, `layers/l5_document_intel/scraper.py`) is a real HTTP scraper and is wired
+  into `pipeline.py`'s `process_record` via `_run_coroutine_sync()` - a small helper needed because
+  `scrape_page_to_markdown` is `async def` while `process_record` is sync, and is itself called both
+  from plain sync contexts (CLI, `pipeline.run()`) and from inside FastAPI's `async def
+  upload_catalog`, where a loop is already running and bare `asyncio.run()` would raise. L4's URL
+  discovery (`l4_discovery/discovery.py`) is a best-effort guess
+  (`https://www.<domain>/product/<mpn>`) unless Firecrawl resolves something better, so most rows
+  legitimately hit a 404/wrong page today and L6 correctly ABSTAINS rather than fabricating -
+  expected until L4 accuracy improves (a separate, tracked effort), not an L5/L6 bug. L6's Step 1 LOV
+  match (`l6_extraction/extractor.py`) is scoped to an attribute's own label line plus the next line
+  (`_label_window()`), not the whole document - matching against the whole document let one
+  attribute's value collide with a same-shaped substring elsewhere in a longer real page.
+- The test suite stubs L5 by default: `tests/conftest.py`'s autouse `_stub_l5_scraper` fixture
+  replaces `DocumentScraper.scrape_page_to_markdown` with static multi-category spec text for every
+  test, so the broader suite (throughput, batching, classification, CSV export shape...) stays
+  fast/offline/deterministic instead of depending on live manufacturer sites staying reachable and
+  unchanged. Tests that need the real HTTP path opt out with `@pytest.mark.real_network` (see
+  `tests/test_l5_real_scraping.py`).
 
 ## Maintaining this file
 

@@ -27,9 +27,11 @@ OUTPUT:
 ==============================================================================
 """
 
+import asyncio
+import concurrent.futures
 import time
 from pathlib import Path
-from typing import List, Optional, Union
+from typing import Coroutine, List, Optional, Union
 
 from unihap.core.logging import logger
 from unihap.core.models import EnrichedProductRecord, PipelineResult, ProductRecord, StatusTag
@@ -47,6 +49,24 @@ from unihap.layers.l10_hitl import ReviewQueueManager
 from unihap.layers.l10_hitl.curation_store import CurationStore
 from unihap.layers.l11_digital_assets import DigitalAssetManager
 from unihap.layers.l12_evaluation import BenchmarkEvaluator
+
+
+def _run_coroutine_sync(coro: Coroutine):
+    """Drives an async coroutine to completion from synchronous code.
+
+    `process_record` is sync but must call the async `DocumentScraper`. Plain
+    `asyncio.run()` covers CLI/batch callers with no event loop, but FastAPI's
+    `async def upload_catalog` endpoint calls into this pipeline synchronously
+    while its own loop is already running, where `asyncio.run()` would raise
+    "cannot be called from a running event loop" - so that case is driven from
+    a dedicated helper thread with its own fresh loop instead.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(asyncio.run, coro).result()
 
 
 class UniHAPPipeline:
@@ -89,39 +109,20 @@ class UniHAPPipeline:
         audit_trail.append(f"L4 Discovery: Found spec source '{spec_url}' on '{mfr_domain}'")
 
         # L5: Document Intelligence
-        markdown_text = (
-            f"# Spec for {canonical_mfr} {raw.raw_mpn}\n"
-            f"**Finish**: Matte Black\n"
-            f"**Material**: Solid Brass\n"
-            f"**Flow Rate**: 1.8 GPM\n"
-            f"**Handle Count**: 1-Handle\n"
-            f"**Series**: Professional Series\n"
-            f"**Voltage Rating**: 120 V\n"
-            f"**Amperage Rating**: 15 A\n"
-            f"**Number of Wash Cycles**: 5\n"
-            f"**Wattage**: 60 W\n"
-            f"**Lumens**: 800 lm\n"
-            f"**Bulb Base**: E26 Medium\n"
-            f"**Color Temperature**: 2700 K\n"
-            f"**Grit**: P120\n"
-            f"**Belt Width**: 0.5 in\n"
-            f"**Belt Length**: 18 in\n"
-            f"**Blade Diameter**: 7-1/4 in\n"
-            f"**Tooth Count**: 24T\n"
-            f"**Blade Material**: Carbide Tipped\n"
-            f"**Arbor Size**: 5/8 in\n"
-            f"**Application**: Wood Cutting\n"
-            f"**Edge Profile**: Grooved\n"
-            f"**Color Family**: Brown\n"
-            f"**Length**: 16 ft\n"
-            f"**Width**: 5.5 in\n"
-            f"**Thickness**: 0.94 in\n"
-        )
-        audit_trail.append("L5 DocIntel: Parsed clean Markdown from official source")
+        markdown_text: Optional[str] = None
+        if spec_url:
+            markdown_text = _run_coroutine_sync(self.scraper.scrape_page_to_markdown(spec_url))
+
+        if markdown_text:
+            audit_trail.append(f"L5 DocIntel: Parsed clean Markdown from official source '{spec_url}'")
+        elif spec_url:
+            audit_trail.append(f"L5 DocIntel: Source unavailable at '{spec_url}', abstained")
+        else:
+            audit_trail.append("L5 DocIntel: No source URL discovered, abstained")
 
         # L6: Constrained Attribute Extraction (RAG)
         extracted_attrs = self.extractor.extract_attributes(
-            markdown_text=markdown_text,
+            markdown_text=markdown_text or "",
             source_url=spec_url or f"https://{mfr_domain}",
             classpath=classpath.full_path,
             raw_attributes=raw.raw_attributes,

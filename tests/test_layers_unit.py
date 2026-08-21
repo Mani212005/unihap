@@ -170,6 +170,7 @@ def test_layer_4_blocklist_is_case_insensitive():
     assert discoverer.find_product_url("LowerCaseBrand", "MPN-3") is None
 
 
+@pytest.mark.real_network
 @pytest.mark.asyncio
 async def test_layer_5_scrape_fails_closed_on_unreachable_source():
     """Regression test for report.md P0-2: a scrape failure (unreachable domain, DNS
