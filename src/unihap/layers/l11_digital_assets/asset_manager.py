@@ -28,7 +28,9 @@ from typing import Dict, List, Optional
 import httpx
 
 from unihap.config import settings
+from unihap.core.firecrawl_limiter import firecrawl_rate_limiter
 from unihap.core.logging import logger
+from unihap.core.rate_limit_errors import is_rate_limit_error
 from unihap.layers.l4_discovery.discovery import BROWSER_USER_AGENT, SourceDiscoverer
 
 ASSET_SEARCH_LIMIT = 5
@@ -67,10 +69,14 @@ class DigitalAssetManager:
     def _discover_images(self, app, domain: str, mpn: str) -> List[str]:
         verified: List[str] = []
         try:
+            firecrawl_rate_limiter.acquire()
             result = app.search(f"site:{domain} {mpn}", sources=["images"], limit=ASSET_SEARCH_LIMIT)
             candidates = (result.images or []) if result else []
         except Exception as e:
-            logger.debug(f"[L11 Assets] Image search failed for '{mpn}' on {domain}: {e}")
+            if is_rate_limit_error(e):
+                logger.warning(f"[L11 Assets] Firecrawl rate-limited during image search for '{mpn}' on {domain}: {e}")
+            else:
+                logger.debug(f"[L11 Assets] Image search failed for '{mpn}' on {domain}: {e}")
             return verified
 
         for candidate in candidates:
@@ -84,10 +90,14 @@ class DigitalAssetManager:
     def _discover_pdfs(self, app, domain: str, mpn: str) -> List[str]:
         verified: List[str] = []
         try:
+            firecrawl_rate_limiter.acquire()
             result = app.search(f"site:{domain} {mpn} spec sheet filetype:pdf", limit=ASSET_SEARCH_LIMIT)
             candidates = (result.web or []) if result else []
         except Exception as e:
-            logger.debug(f"[L11 Assets] PDF search failed for '{mpn}' on {domain}: {e}")
+            if is_rate_limit_error(e):
+                logger.warning(f"[L11 Assets] Firecrawl rate-limited during PDF search for '{mpn}' on {domain}: {e}")
+            else:
+                logger.debug(f"[L11 Assets] PDF search failed for '{mpn}' on {domain}: {e}")
             return verified
 
         for candidate in candidates:

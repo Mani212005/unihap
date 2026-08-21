@@ -55,6 +55,12 @@ PLACEHOLDER_STRINGS = {
 class CatalogIngestor:
     """Ingests and cleans raw XLSX/CSV catalog sheets."""
 
+    # Preferred order among distinct upstream brand-signal columns when a sheet has more
+    # than one populated for the same row - E1_Brand is the most consistently populated
+    # source in the real catalog data, Unilog_Brand next, DIB_Brand last. Any other
+    # brand-like column not in this list falls back to sheet order.
+    BRAND_COLUMN_PRIORITY = ["E1_Brand", "Unilog_Brand", "DIB_Brand"]
+
     @staticmethod
     def _read_xlsx_with_header_recovery(p: Path) -> pd.DataFrame:
         """
@@ -178,8 +184,16 @@ class CatalogIngestor:
         else:
             df = df.applymap(self.clean_cell_value)
 
-        # Standardize column headers
+        # Standardize column headers. A sheet can carry more than one brand-signal column
+        # from different upstream sources (e.g. E1_Brand, Unilog_Brand, DIB_Brand) -
+        # mapping all of them to the same target "Brand" would create duplicate column
+        # labels, and `Series.to_dict()` on a duplicate-labeled row silently keeps only
+        # the last one, discarding the others. So brand-like columns keep their own
+        # original header through the rename instead of collapsing onto "Brand"; the
+        # per-row loop below picks the first genuinely-populated one via
+        # `_pick_brand_value` / `BRAND_COLUMN_PRIORITY`.
         col_map = {}
+        brand_cols: List[str] = []
         for col in df.columns:
             c_str = str(col).strip()
             c_lower = c_str.lower()
@@ -188,7 +202,8 @@ class CatalogIngestor:
             elif "part_manuf" in c_lower or "manuf" in c_lower or "manufacturer" in c_lower:
                 col_map[col] = "Manufacturer"
             elif "brand" in c_lower:
-                col_map[col] = "Brand"
+                col_map[col] = c_str
+                brand_cols.append(c_str)
             elif "part_desc" in c_lower or "desc" in c_lower or "description" in c_lower:
                 col_map[col] = "Description"
             elif "row_id" in c_lower or "sku" in c_lower or "part_number" == c_lower:
@@ -206,20 +221,33 @@ class CatalogIngestor:
                 return None
             return s
 
+        def pick_brand_value(row_dict: dict) -> Optional[str]:
+            """Returns the first genuinely-populated brand-like column's value for this
+            row, preferring BRAND_COLUMN_PRIORITY before falling back to any other
+            brand-like column in sheet order."""
+            ordered = [c for c in self.BRAND_COLUMN_PRIORITY if c in brand_cols]
+            ordered += [c for c in brand_cols if c not in ordered]
+            for col in ordered:
+                val = safe_str(row_dict.get(col))
+                if val is not None:
+                    return val
+            return None
+
         records: List[ProductRecord] = []
         for idx, row in df.iterrows():
             row_dict = row.to_dict()
             row_id = str(row_dict.get("row_id") or f"ROW_{idx + 1}")
             mpn = safe_str(row_dict.get("MPN")) or f"UNKNOWN_MPN_{idx + 1}"
             mfr = safe_str(row_dict.get("Manufacturer"))
-            brand = safe_str(row_dict.get("Brand"))
+            brand = pick_brand_value(row_dict)
             desc = safe_str(row_dict.get("Description"))
 
             # Store extra columns in raw_attributes
+            excluded_cols = ["row_id", "MPN", "Manufacturer", "Description"] + brand_cols
             extra_attrs = {
                 k: safe_str(v) if isinstance(v, str) else (None if pd.isna(v) else v)
                 for k, v in row_dict.items()
-                if k not in ["row_id", "MPN", "Manufacturer", "Brand", "Description"] and not pd.isna(v)
+                if k not in excluded_cols and not pd.isna(v)
             }
 
             rec = ProductRecord(

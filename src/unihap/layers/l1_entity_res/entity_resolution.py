@@ -18,7 +18,7 @@ CLASSES:
 
 import re
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from rapidfuzz import fuzz, process
 

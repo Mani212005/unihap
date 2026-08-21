@@ -186,6 +186,75 @@ def test_layer_4_blocklist_is_case_insensitive():
     assert discoverer.find_product_url("LowerCaseBrand", "MPN-3") is None
 
 
+def test_layer_4_freshly_discovered_domain_requires_live_http_check(monkeypatch):
+    """Regression test: a dynamically-discovered domain that resolves in DNS but
+    fails a live HTTP/TLS check (wrong site, expired/mismatched cert, WAF block)
+    must not be cached or returned - DNS resolution alone is not sufficient proof
+    of a working domain. This is the exact cache-poisoning class that let
+    'trexcompany.com' (DNS-resolves, but serves a certificate that doesn't cover
+    its own hostname) get permanently cached for 'Trex Company'."""
+    discoverer = SourceDiscoverer()
+    monkeypatch.setattr(discoverer, "_resolve_via_wikidata", lambda m: "example-bad-domain.test")
+    monkeypatch.setattr(discoverer, "_resolve_via_firecrawl_search", lambda m: None)
+    monkeypatch.setattr(discoverer, "_validate_dns_resolution", lambda d: True)
+    monkeypatch.setattr(discoverer, "_domain_is_live", lambda d: False)
+
+    result = discoverer.resolve_manufacturer_domain("Some Never Before Seen Manufacturer")
+
+    assert result is None
+    assert "Some Never Before Seen Manufacturer" not in discoverer.domain_cache
+
+
+def test_layer_4_freshly_discovered_domain_cached_when_dns_and_live(monkeypatch):
+    """A dynamically-discovered domain that passes both DNS resolution and the real
+    HTTP liveness check should still be cached and returned as before."""
+    discoverer = SourceDiscoverer()
+    monkeypatch.setattr(discoverer, "_resolve_via_wikidata", lambda m: "example-good-domain.test")
+    monkeypatch.setattr(discoverer, "_resolve_via_firecrawl_search", lambda m: None)
+    monkeypatch.setattr(discoverer, "_validate_dns_resolution", lambda d: True)
+    monkeypatch.setattr(discoverer, "_domain_is_live", lambda d: True)
+    monkeypatch.setattr(discoverer, "_save_cache", lambda: None)
+
+    result = discoverer.resolve_manufacturer_domain("Another Never Before Seen Manufacturer")
+
+    assert result == "example-good-domain.test"
+    assert discoverer.domain_cache["Another Never Before Seen Manufacturer"] == "example-good-domain.test"
+
+
+def test_layer_4_manufacturer_name_aliases_resolve_to_trusted_domain():
+    """Regression test: known name-variant collisions must resolve through the
+    already-trusted table entry instead of each independently running dynamic
+    discovery and potentially landing on a different (and possibly broken) domain.
+    Grounded in confirmed live incidents: 'Satco Products'/'Satco Prod Inc'/'Sat
+    Prod' were each found cached against a different broken Satco domain instead of
+    the trusted satco.com; 'Phillips Lighting' (a misspelling of 'Philips
+    Lighting') was cached against an unrelated small lighting retailer instead of
+    Signify's lighting.philips.com."""
+    discoverer = SourceDiscoverer()
+    assert discoverer.resolve_manufacturer_domain("Satco Products") == "satco.com"
+    assert discoverer.resolve_manufacturer_domain("Satco Prod Inc") == "satco.com"
+    assert discoverer.resolve_manufacturer_domain("Sat Prod") == "satco.com"
+    assert discoverer.resolve_manufacturer_domain("Phillips Lighting") == "lighting.philips.com"
+    assert discoverer.resolve_manufacturer_domain("Festool USA") == "festoolusa.com"
+
+
+@pytest.mark.real_network
+def test_layer_4_hostname_mismatch_not_tolerated_by_ssl_retry():
+    """Regression test: the SSL-verify-then-retry-without-verify fallback added to
+    `_url_is_live` must not swallow a certificate hostname mismatch. A mismatch means
+    the server answering at this domain isn't configured to serve it at all - the
+    exact signal that caught the real 'Trex Company' -> trexcompany.com
+    cache-poisoning incident (DNS resolves, but the cert covers an unrelated
+    hostname). Retrying without verification would silently mark that domain "live"
+    again based on whatever unrelated content it happens to serve, defeating the
+    liveness check's purpose. An ordinary certificate problem on the real host
+    (e.g. simply expired) must still be tolerated by the retry, matching the
+    media.satco.com case this fallback was added for."""
+    discoverer = SourceDiscoverer()
+    assert discoverer._url_is_live("https://wrong.host.badssl.com/") is False
+    assert discoverer._url_is_live("https://expired.badssl.com/") is True
+
+
 @pytest.mark.real_network
 @pytest.mark.asyncio
 async def test_layer_5_scrape_fails_closed_on_unreachable_source():

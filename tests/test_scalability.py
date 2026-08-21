@@ -368,7 +368,7 @@ def test_scalability_1m():
     throughput = total_successful / max(total_elapsed, 0.0001)
 
     print("\n--- Scalability Test: 1M (Chunked Streaming) ---")
-    print(f"Input records:       1,000,000")
+    print("Input records:       1,000,000")
     print(f"Successful records:  {total_successful}")
     print(f"Wall time:           {total_elapsed:.3f}s")
     print(f"Throughput:          {throughput:.2f} records/sec")
