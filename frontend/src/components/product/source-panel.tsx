@@ -13,7 +13,7 @@ export function SourcePanel({ product }: { product: ProductDetail }) {
         <span className="text-text-muted">Manufacturer confidence</span>
         <ConfidenceMeter confidence={product.manufacturer_confidence} />
       </div>
-      {product.spec_source_url && (
+      {product.spec_source_url ? (
         <a
           href={product.spec_source_url}
           target="_blank"
@@ -23,6 +23,8 @@ export function SourcePanel({ product }: { product: ProductDetail }) {
           {product.spec_source_url}
           <ExternalLink size={11} />
         </a>
+      ) : (
+        <span className="text-xs text-text-faint">No verified source found</span>
       )}
     </div>
   );

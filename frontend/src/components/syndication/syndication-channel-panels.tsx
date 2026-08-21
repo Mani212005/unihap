@@ -110,12 +110,20 @@ export function B2BIndustrialChannelPanel({ data }: { data: B2BIndustrialPayload
       </div>
 
       <div className="flex flex-wrap gap-3 text-xs">
-        <a href={data.cad_drawing_url} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
-          CAD Drawing ↗
-        </a>
-        <a href={data.sds_sheet_url} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
-          Safety Data Sheet (SDS) ↗
-        </a>
+        {data.cad_drawing_url ? (
+          <a href={data.cad_drawing_url} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
+            CAD Drawing ↗
+          </a>
+        ) : (
+          <span className="text-text-faint">CAD Drawing — not verified</span>
+        )}
+        {data.sds_sheet_url ? (
+          <a href={data.sds_sheet_url} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
+            Safety Data Sheet (SDS) ↗
+          </a>
+        ) : (
+          <span className="text-text-faint">Safety Data Sheet (SDS) — not verified</span>
+        )}
       </div>
 
       <div>

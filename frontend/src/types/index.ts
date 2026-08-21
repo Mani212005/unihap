@@ -311,8 +311,8 @@ export interface B2BIndustrialPayload {
   }>;
   unspsc_code: string | null;
   official_spec_source: string | null;
-  cad_drawing_url: string;
-  sds_sheet_url: string;
+  cad_drawing_url: string | null;
+  sds_sheet_url: string | null;
   compliance_standards: string[];
 }
 

@@ -196,10 +196,13 @@ class ChannelSyndicator:
             # rather than fabricate a regulatory claim.
             "unspsc_code": None,
             "official_spec_source": record.spec_source_url,
-            "cad_drawing_url": record.spec_sheet_pdf_urls[0]
-            if record.spec_sheet_pdf_urls
-            else f"{record.spec_source_url or 'https://unihap.local'}/cad_drawing.pdf",
-            "sds_sheet_url": f"{record.spec_source_url or 'https://unihap.local'}/safety_data_sheet.pdf",
+            # cad_drawing_url/sds_sheet_url used to fall back to a guessed
+            # "{domain}/cad_drawing.pdf"-style URL when no verified PDF was found - the
+            # same fabrication problem as unspsc_code above. There is no verified SDS
+            # source anywhere upstream, so it is always None; the CAD drawing link is
+            # only ever a real, HTTP-verified spec_sheet_pdf_urls entry, never a guess.
+            "cad_drawing_url": record.spec_sheet_pdf_urls[0] if record.spec_sheet_pdf_urls else None,
+            "sds_sheet_url": None,
             "compliance_standards": [],
         }
 
