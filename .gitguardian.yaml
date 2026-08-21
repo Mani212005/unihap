@@ -12,3 +12,5 @@ secret:
     # this password).
     - name: Intentional demo login password in frontend/src/lib/auth.ts (not a real secret)
       match: test@123
+    - name: Intentional demo login password in frontend/src/lib/auth.ts (not a real secret, SHA256 form)
+      match: 8622f0f69c91819119a8acf60a248d7b36fdb7ccf857ba8f85cf7f2767ff8265
