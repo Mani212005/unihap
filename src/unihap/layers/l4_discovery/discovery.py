@@ -3,21 +3,27 @@
 FILE: src/unihap/layers/l4_discovery/discovery.py
 MODULE: Layer 4 — Source Discovery & Official Domain Resolution
 PURPOSE:
-    Resolves official manufacturer root domains (using live Wikidata REST API and
-    local cache) and discovers official product spec sheet URLs (via live Firecrawl API
-    search/map and canonical domain mapping).
+    Resolves official manufacturer root domains (using live Wikidata REST API,
+    live Firecrawl search, and local cache) and discovers official product spec
+    sheet URLs (via live Firecrawl API search scoped to the resolved domain).
+    Every domain or URL returned is either drawn from the hardcoded trusted table
+    or independently verified with a real HTTP request before being handed back -
+    a candidate that cannot be verified is dropped (returns None) rather than
+    guessed, since a fabricated value is worse than an empty one.
     Enforces a strict domain blocklist against third-party distributors and marketplaces
     to guarantee zero third-party data contamination.
 
 CLASSES:
-    - SourceDiscoverer: Manages domain caches, live Wikidata resolution, Firecrawl search,
-      and official URL formulation.
+    - SourceDiscoverer: Manages domain caches, live Wikidata/Firecrawl resolution,
+      HTTP liveness verification, and official URL formulation.
 
 FUNCTIONS / METHODS:
     - SourceDiscoverer.resolve_manufacturer_domain(manufacturer: str) -> Optional[str]:
-        Retrieves or discovers official root domain via cache and Wikidata REST API.
+        Retrieves or discovers and verifies the official root domain. Returns None
+        if no candidate domain could be independently confirmed live.
     - SourceDiscoverer.find_product_url(manufacturer: str, mpn: str) -> Optional[str]:
-        Discovers official product URL using Firecrawl search scoped to manufacturer domain.
+        Discovers official product URL using Firecrawl search scoped to manufacturer
+        domain. Returns None if Firecrawl finds no verifiable match.
 
 INPUT:
     - Canonical manufacturer string and MPN
@@ -87,9 +93,16 @@ KNOWN_MANUFACTURER_DOMAINS: Dict[str, str] = {
     "Boise Cascade": "bc.com",
 }
 
+# Real browser UA - many manufacturer sites WAF-block bare Python/httpx clients,
+# which would otherwise show up as false-negative liveness checks.
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+
 
 class SourceDiscoverer:
-    """Discovers official manufacturer product URLs using Wikidata and Firecrawl."""
+    """Discovers and verifies official manufacturer product URLs using Wikidata, Firecrawl, and live HTTP checks."""
 
     def __init__(self):
         self.cache_file = DATA_DIR / "cache" / "manufacturer_domains.json"
@@ -115,45 +128,100 @@ class SourceDiscoverer:
         except Exception as e:
             logger.warning(f"[L4 Discovery] Failed to save domain cache: {e}")
 
-    def resolve_manufacturer_domain(self, manufacturer: str, query_wikidata: bool = False) -> Optional[str]:
-        """Resolves official root domain for a manufacturer via cache, heuristic, or Wikidata."""
+    @staticmethod
+    def _is_blocklisted(url_or_domain: str) -> bool:
+        lowered = url_or_domain.lower()
+        return any(blocked in lowered for blocked in BLOCKLISTED_DOMAINS)
+
+    def _url_is_live(self, url: str, timeout: float = 6.0) -> bool:
+        """Confirms a URL actually resolves and serves a successful response."""
+        headers = {"User-Agent": BROWSER_USER_AGENT}
+        try:
+            with httpx.Client(timeout=timeout, follow_redirects=True, headers=headers) as client:
+                resp = client.head(url)
+                if resp.status_code >= 400:
+                    resp = client.get(url)
+                return resp.status_code < 400
+        except Exception as e:
+            logger.debug(f"[L4 Discovery] Liveness check failed for '{url}': {e}")
+            return False
+
+    def _domain_is_live(self, domain: str) -> bool:
+        return self._url_is_live(f"https://www.{domain}") or self._url_is_live(f"https://{domain}")
+
+    def _resolve_via_wikidata(self, manufacturer: str) -> Optional[str]:
+        """Looks up the manufacturer's official website (Wikidata property P856)."""
+        try:
+            url = (
+                "https://www.wikidata.org/w/api.php?action=wbsearchentities"
+                f"&search={urllib.parse.quote(manufacturer)}&language=en&format=json"
+            )
+            headers = {"User-Agent": settings.wikidata_user_agent}
+            with httpx.Client(timeout=5.0) as client:
+                resp = client.get(url, headers=headers)
+                if resp.status_code != 200:
+                    return None
+                search_results = resp.json().get("search", [])
+                if not search_results:
+                    return None
+                entity_id = search_results[0].get("id")
+                ent_url = (
+                    "https://www.wikidata.org/w/api.php?action=wbgetentities"
+                    f"&ids={entity_id}&props=claims&format=json"
+                )
+                ent_resp = client.get(ent_url, headers=headers)
+                if ent_resp.status_code != 200:
+                    return None
+                claims = ent_resp.json().get("entities", {}).get(entity_id, {}).get("claims", {})
+                if "P856" not in claims:
+                    return None
+                site_val = claims["P856"][0]["mainsnak"]["datavalue"]["value"]
+                wiki_domain = urllib.parse.urlparse(site_val).netloc.replace("www.", "").lower()
+                if wiki_domain and not self._is_blocklisted(wiki_domain):
+                    return wiki_domain
+        except Exception as e:
+            logger.debug(f"[L4 Discovery] Wikidata lookup failed for '{manufacturer}': {e}")
+        return None
+
+    def _resolve_via_firecrawl_search(self, manufacturer: str) -> Optional[str]:
+        """Falls back to a live Firecrawl web search for the manufacturer's official site."""
+        if not settings.firecrawl_api_key:
+            return None
+        try:
+            from firecrawl import FirecrawlApp
+
+            app = FirecrawlApp(api_key=settings.firecrawl_api_key)
+            result = app.search(f"{manufacturer} official website", limit=3)
+            candidates = (result.web or []) if result else []
+            for candidate in candidates:
+                url = getattr(candidate, "url", None)
+                if not url:
+                    continue
+                domain = urllib.parse.urlparse(url).netloc.replace("www.", "").lower()
+                if domain and not self._is_blocklisted(domain):
+                    return domain
+        except Exception as e:
+            logger.debug(f"[L4 Discovery] Firecrawl domain search failed for '{manufacturer}': {e}")
+        return None
+
+    def resolve_manufacturer_domain(self, manufacturer: str) -> Optional[str]:
+        """Resolves the official root domain for a manufacturer via cache, Wikidata, or Firecrawl.
+
+        Trusted-table and previously-verified cache hits are returned immediately.
+        Otherwise a candidate domain is looked up (Wikidata's official-website claim,
+        then a Firecrawl web search) and must pass a live HTTP check before being
+        cached and returned. If nothing can be verified, returns None - never a
+        blind string-guessed domain.
+        """
         if not manufacturer or manufacturer == "UNRESOLVED_MANUFACTURER":
             return None
 
-        # Check cache
         if manufacturer in self.domain_cache:
             return self.domain_cache[manufacturer]
 
-        # Fast normalized domain heuristic
-        clean = (
-            manufacturer.lower().replace(" ", "").replace("&", "and").replace(",", "").replace(".", "").replace("/", "")
-        )
-        domain = f"{clean}.com"
-
-        # Optional live Wikidata REST API lookup if requested
-        if query_wikidata:
-            try:
-                url = f"https://www.wikidata.org/w/api.php?action=wbsearchentities&search={urllib.parse.quote(manufacturer)}&language=en&format=json"
-                headers = {"User-Agent": settings.wikidata_user_agent}
-                with httpx.Client(timeout=1.0) as client:
-                    resp = client.get(url, headers=headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        search_results = data.get("search", [])
-                        if search_results:
-                            entity_id = search_results[0].get("id")
-                            ent_url = f"https://www.wikidata.org/w/api.php?action=wbgetentities&ids={entity_id}&props=claims&format=json"
-                            ent_resp = client.get(ent_url, headers=headers)
-                            if ent_resp.status_code == 200:
-                                claims = ent_resp.json().get("entities", {}).get(entity_id, {}).get("claims", {})
-                                if "P856" in claims:
-                                    site_val = claims["P856"][0]["mainsnak"]["datavalue"]["value"]
-                                    parsed = urllib.parse.urlparse(site_val)
-                                    wiki_domain = parsed.netloc.replace("www.", "").lower()
-                                    if wiki_domain and wiki_domain not in BLOCKLISTED_DOMAINS:
-                                        domain = wiki_domain
-            except Exception as e:
-                logger.debug(f"[L4 Discovery] Wikidata lookup skipped for '{manufacturer}': {e}")
+        domain = self._resolve_via_wikidata(manufacturer) or self._resolve_via_firecrawl_search(manufacturer)
+        if not domain or not self._domain_is_live(domain):
+            return None
 
         self.domain_cache[manufacturer] = domain
         self._save_cache()
@@ -162,37 +230,31 @@ class SourceDiscoverer:
     def find_product_url(self, manufacturer: str, mpn: str) -> Optional[str]:
         """
         Discovers official product URL using Firecrawl API scoped to the manufacturer domain.
-        Applies strict domain blocklist validation.
+        Applies strict domain blocklist validation and a live HTTP check. Returns None
+        rather than a guessed `/product/{mpn}` URL when nothing can be verified.
         """
         domain = self.resolve_manufacturer_domain(manufacturer)
-        if not domain:
+        if not domain or self._is_blocklisted(domain):
+            if domain:
+                logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
             return None
 
-        # Check blocklist (case-insensitive: domains may arrive mixed-case from
-        # cached entries or live Wikidata lookups, and BLOCKLISTED_DOMAINS is lowercase)
-        domain_lower = domain.lower()
-        for blocked in BLOCKLISTED_DOMAINS:
-            if blocked in domain_lower:
-                logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
-                return None
+        if not settings.firecrawl_api_key:
+            return None
 
-        # Try live Firecrawl Search if key is available
-        if settings.firecrawl_api_key:
-            try:
-                from firecrawl import FirecrawlApp
+        try:
+            from firecrawl import FirecrawlApp
 
-                app = FirecrawlApp(api_key=settings.firecrawl_api_key)
-                search_query = f"site:{domain} {mpn} spec sheet"
-                search_result = app.search(search_query, params={"limit": 3})
-                if search_result and "data" in search_result and len(search_result["data"]) > 0:
-                    found_url = search_result["data"][0].get("url")
-                    if found_url and domain in found_url:
-                        logger.info(f"[L4 Discovery] Firecrawl discovered official URL: {found_url}")
-                        return found_url
-            except Exception as e:
-                logger.debug(f"[L4 Discovery] Firecrawl search fallback for '{mpn}': {e}")
+            app = FirecrawlApp(api_key=settings.firecrawl_api_key)
+            search_query = f"site:{domain} {mpn} spec sheet"
+            result = app.search(search_query, limit=3)
+            candidates = (result.web or []) if result else []
+            for candidate in candidates:
+                found_url = getattr(candidate, "url", None)
+                if found_url and domain in found_url and self._url_is_live(found_url):
+                    logger.info(f"[L4 Discovery] Firecrawl discovered official URL: {found_url}")
+                    return found_url
+        except Exception as e:
+            logger.debug(f"[L4 Discovery] Firecrawl search failed for '{mpn}': {e}")
 
-        # Canonical manufacturer spec URL formulation
-        clean_mpn = urllib.parse.quote(str(mpn).strip())
-        product_url = f"https://www.{domain}/product/{clean_mpn}"
-        return product_url
+        return None

@@ -122,7 +122,7 @@ class UniHAPPipeline:
         # L6: Constrained Attribute Extraction (RAG)
         extracted_attrs = self.extractor.extract_attributes(
             markdown_text=markdown_text,
-            source_url=spec_url or f"https://{mfr_domain}",
+            source_url=spec_url or (f"https://{mfr_domain}" if mfr_domain else ""),
             classpath=classpath.full_path,
             raw_attributes=raw.raw_attributes,
         )

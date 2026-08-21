@@ -99,6 +99,19 @@ def test_b2b_industrial_payload_does_not_fabricate_unspsc_or_compliance_claims()
     assert b2b["compliance_standards"] == []
 
 
+def test_b2b_industrial_payload_does_not_fabricate_cad_or_sds_urls():
+    """Regression test: cad_drawing_url/sds_sheet_url used to fall back to a guessed
+    '{domain}/cad_drawing.pdf'-style URL whenever no verified PDF asset was found - the
+    same class of bug as the milwaukeeaccessory.com domain fabrication. With no verified
+    spec_sheet_pdf_urls entry, both must report None rather than a constructed URL."""
+    rec = _sample_product_record()
+    rec.spec_sheet_pdf_urls = []
+    b2b = ChannelSyndicator.to_b2b_industrial_payload(rec)
+
+    assert b2b["cad_drawing_url"] is None
+    assert b2b["sds_sheet_url"] is None
+
+
 def test_d2c_shopify_syndication_payload():
     rec = _sample_product_record()
     d2c = ChannelSyndicator.to_d2c_shopify_payload(rec)

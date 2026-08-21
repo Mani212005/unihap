@@ -78,6 +78,22 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   a plain string (and Neo4j's own `Attribute.name` uniqueness constraint still collapses
   same-named attributes across categories on export - that's a pre-existing Neo4j-schema
   limitation, not something this in-memory graph fix addresses).
+- L4 (`layers/l4_discovery/discovery.py`) and L11 (`layers/l11_digital_assets/asset_manager.py`)
+  only ever return a domain/URL that is either in the ~30-entry `KNOWN_MANUFACTURER_DOMAINS`
+  trusted table or independently verified with a live HTTP request (Wikidata's official-website
+  claim and/or a Firecrawl search, then an HTTP HEAD/GET liveness check) - never a blind
+  string-guessed `f"{name}.com"` or `f"{mpn}_hero.jpg"`. Everything degrades to `None`/`[]` rather
+  than fabricating when nothing verifies, matching the "blank beats a fabricated value" rule
+  `ChannelSyndicator.to_b2b_industrial_payload`'s `unspsc_code`/`compliance_standards` already
+  followed (`core/syndication.py`) - `cad_drawing_url`/`sds_sheet_url` there follow the same rule
+  now. This means every `pipeline.process_record()` call does real network I/O (Wikidata always;
+  Firecrawl only if `settings.firecrawl_api_key` is set) - the test suite is slower and non-zero-
+  cost with a real Firecrawl key in `.env`, and CI (no key) skips the Firecrawl calls but still
+  pays real Wikidata latency per unique manufacturer. `data/cache/manufacturer_domains.json` is a
+  gitignored on-disk cache of *verified* domains only; delete it if it ever gets seeded with a
+  guessed entry from a pre-fix run (it briefly was - `"Milwaukee Accessory": "milwaukeeaccessory.com"`
+  was the exact captain-reported broken link, and stale contaminated cache entries bypass
+  re-verification since a cache hit returns immediately).
 - `SheetsSyncManager` (`core/sheets_sync.py`) is a known demo stub, not a real Sheets/Excel
   integration - see the open captain decision `unihap-deep-audit-decision-sheets-sync-real-
   implementation`. Do not extend it into a real integration without that decision being resolved.

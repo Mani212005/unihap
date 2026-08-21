@@ -22,6 +22,7 @@ PURPOSE:
 
 import pytest
 
+from unihap.config import settings
 from unihap.core.models import (
     AttributeValue,
     Classpath,
@@ -143,14 +144,29 @@ def test_layer_3_knowledge_graph_and_synonyms():
 
 def test_layer_4_source_discovery_and_blocklist():
     discoverer = SourceDiscoverer()
-    # Official resolution
+    # Official resolution - trusted table, no network required
     assert discoverer.resolve_manufacturer_domain("Kohler") == "kohler.com"
     assert discoverer.resolve_manufacturer_domain("Frigidaire") == "frigidaire.com"
 
-    # Valid product URL
-    url = discoverer.find_product_url("Kohler", "K-596-BL")
-    assert "kohler.com" in url
-    assert "K-596-BL" in url
+
+def test_layer_4_unlisted_manufacturer_never_returns_unverified_guess():
+    """Regression test: a manufacturer not in the trusted table must never get a blind
+    string-guessed domain back (the exact bug the captain hit: 'Milwaukee Accessory' ->
+    a guessed 'milwaukeeaccessory.com' that doesn't exist - ERR_NAME_NOT_RESOLVED in a
+    real browser). Either a real, independently-verified domain comes back, or None."""
+    discoverer = SourceDiscoverer()
+    domain = discoverer.resolve_manufacturer_domain("Milwaukee Accessory")
+    assert domain != "milwaukeeaccessory.com"
+    if domain is not None:
+        assert discoverer._domain_is_live(domain)
+
+
+def test_layer_4_find_product_url_returns_none_without_verification(monkeypatch):
+    """Regression test: when nothing can be verified (no Firecrawl key configured),
+    find_product_url must return None - never a guessed /product/{mpn} URL."""
+    discoverer = SourceDiscoverer()
+    monkeypatch.setattr(settings, "firecrawl_api_key", None)
+    assert discoverer.find_product_url("Kohler", "K-596-BL") is None
 
 
 def test_layer_4_blocklist_is_case_insensitive():
@@ -267,11 +283,17 @@ def test_layer_10_hitl_review_queue():
     assert "Human correction" in corrected.audit_trail[-1]
 
 
-def test_layer_11_digital_assets():
+def test_layer_11_digital_assets_empty_domain_returns_nothing():
+    assets = DigitalAssetManager().retrieve_verified_assets(None, "K-596-BL")
+    assert assets == {"images": [], "pdfs": []}
+
+
+def test_layer_11_digital_assets_returns_empty_without_verification(monkeypatch):
+    """Regression test: without a Firecrawl key (or a verified match), retrieve_verified_assets
+    must return empty lists - never guessed filenames like {mpn}_hero.jpg."""
+    monkeypatch.setattr(settings, "firecrawl_api_key", None)
     assets = DigitalAssetManager().retrieve_verified_assets("kohler.com", "K-596-BL")
-    assert len(assets["images"]) > 0
-    assert len(assets["pdfs"]) > 0
-    assert "kohler.com" in assets["images"][0]
+    assert assets == {"images": [], "pdfs": []}
 
 
 def test_layer_12_benchmark_evaluator():
