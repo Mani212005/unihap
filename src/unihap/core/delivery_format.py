@@ -29,6 +29,31 @@ from typing import Any, Dict, List
 
 from unihap.core.models import EnrichedProductRecord
 
+
+def _singularize_word(word: str) -> str:
+    """Best-effort singularization of one word (e.g. "Dishwashers" -> "Dishwasher")."""
+    lower = word.lower()
+    if lower.endswith("ies") and len(word) > 3:
+        return word[:-3] + "y"
+    if lower.endswith(("ses", "xes", "ches", "shes")):
+        return word[:-2]
+    if lower.endswith("s") and not lower.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def _singularize_category(category: str) -> str:
+    """Singularizes the last word of each " & "-joined segment of a category name,
+    e.g. "Dishwashers" -> "Dishwasher", "Ranges & Ovens" -> "Range & Oven"."""
+    segments = []
+    for segment in category.split(" & "):
+        words = segment.split()
+        if words:
+            words[-1] = _singularize_word(words[-1])
+        segments.append(" ".join(words))
+    return " & ".join(segments)
+
+
 # Exact 252-column delivery header list from the Unihack benchmark
 DELIVERY_HEADERS: List[str] = [
     "MFR URL",
@@ -164,6 +189,8 @@ class DeliveryFormatExporter:
         # Identifiers
         row["PART_NUMBER"] = record.row_id
         row["Mfg_Part_Num"] = record.mpn
+        row["Part_Desc"] = record.part_desc or ""
+        row["Part_Manuf"] = record.part_manuf or ""
         row["MANUFACTURER_PART_NUMBER"] = record.mpn
         row["MANUFACTURER_NAME"] = record.canonical_manufacturer
         row["BRAND_NAME"] = record.canonical_brand or record.canonical_manufacturer
@@ -174,7 +201,7 @@ class DeliveryFormatExporter:
             row["Class"] = record.classification.category_class
             row["Fine"] = record.classification.fine_category
             row["Classpath"] = record.classification.full_path.replace(" > ", ">")
-            row["Product Name"] = record.classification.fine_category
+            row["Product Name"] = _singularize_category(record.classification.fine_category)
 
         # Descriptions
         if record.descriptions:
@@ -182,8 +209,9 @@ class DeliveryFormatExporter:
             row["INVOICE_DESC"] = record.descriptions.invoice_caps
             row["SHORT_DESC"] = record.descriptions.short_title
             row["LONG_DESC1"] = record.descriptions.long_desc
-            row["RETAIL_DESC"] = record.descriptions.long_desc
-            row["MARKETING_DESCRIPTION"] = record.descriptions.long_desc
+            # RETAIL_DESC and MARKETING_DESCRIPTION are left blank rather than duplicating
+            # LONG_DESC1 - synthesizing independently-worded content for them is gated on
+            # the open `sixth-description-format` captain decision.
 
             # Features
             for idx, feat in enumerate(record.descriptions.retail_bullet_points[:20]):

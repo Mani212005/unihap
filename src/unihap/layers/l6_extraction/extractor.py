@@ -126,7 +126,7 @@ Return a JSON object with this exact schema:
         Enforces that every value belongs to the Knowledge Graph LOV and has verified provenance.
         """
         allowed_attrs = self.graph.get_allowed_attributes(classpath)
-        lov_dict = {attr: self.graph.get_allowed_values(attr) for attr in allowed_attrs}
+        lov_dict = {attr: self.graph.get_allowed_values(classpath, attr) for attr in allowed_attrs}
         results: Dict[str, AttributeValue] = {}
         text_lower = markdown_text.lower()
 

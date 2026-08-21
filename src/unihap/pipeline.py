@@ -148,6 +148,8 @@ class UniHAPPipeline:
         enriched = EnrichedProductRecord(
             row_id=raw.row_id,
             mpn=raw.raw_mpn or "UNKNOWN_MPN",
+            part_desc=raw.raw_description,
+            part_manuf=raw.raw_manufacturer,
             canonical_manufacturer=canonical_mfr,
             canonical_brand=canonical_brand,
             manufacturer_confidence=mfr_conf,
