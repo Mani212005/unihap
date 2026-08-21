@@ -43,13 +43,20 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   products/metrics: routers call straight through to the real `UniHAPPipeline`/`ReviewQueueManager`/
   `CurationStore`/`ScaleEngine`/`SchemaOrgExporter`/`SheetsSyncManager`/`ChannelSyndicator` - no
   second data path. The Next.js frontend mirrors this 1:1 under `frontend/src/app/` (`/catalog`,
-  `/output`, `/knowledge-graph`, `/benchmark`, `/settings`, `/syndication`) plus a per-product
-  attribute correction form on `/catalog/[id]`. Every page is wrapped in a persistent sidebar
-  (`components/layout/page-shell.tsx` + `sidebar.tsx`) with two nav tiers: normal (Catalog,
-  Output, Syndication, Settings) and admin (Knowledge Graph, Benchmark) - admin routes stay
-  directly reachable by URL regardless of role, only their nav entries are gated. The active
-  role is a `localStorage`-backed UI preference (`hooks/use-role.ts`, set from the Settings
-  page's "Role" card), not real auth. `/output` previews the same 252-column delivery grid the
+  `/output`, `/taxonomy`, `/knowledge-graph`, `/benchmark`, `/settings`, `/syndication`) plus a
+  per-product attribute correction form on `/catalog/[id]`. Every page is wrapped in a persistent
+  sidebar (`components/layout/page-shell.tsx` + `sidebar.tsx`) with two nav tiers: normal (Catalog,
+  Output, Syndication, Settings) and admin (Taxonomy, Knowledge Graph, Benchmark) - admin routes
+  stay directly reachable by URL regardless of role, only their nav entries are gated. `PageShell`
+  also wraps every page in `components/layout/auth-gate.tsx`, a demo login gate: unauthenticated
+  visits (typed URL or nav click) render the gate/login modal in place of page content instead of
+  redirecting. Login is a fixed-credential, client-only demo (`lib/auth.ts`'s
+  `findRoleForCredentials`, two hardcoded email/password pairs) that determines role and is
+  surfaced via `hooks/use-auth.ts` - `hooks/use-role.ts` now derives `{ role, isAdmin }` from that
+  auth state rather than its own storage key. There is no backend user store, session, or password
+  hashing; this is explicitly not real auth (disclaimer text in `components/auth/login-modal.tsx`
+  and `components/settings/account-status.tsx`, which replaced the old manual Role toggle with a
+  read-only display + logout). `/output` previews the same 252-column delivery grid the
   catalog page's CSV download produces, via a paginated JSON endpoint (`GET /api/v1/catalog/
   export/preview`, reusing `DeliveryFormatExporter.record_to_delivery_row` directly rather than
   a second CSV-parsing path). The catalog table's column set and its Settings-page visibility
@@ -104,6 +111,46 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   frontend's masked "Live API Token" display (`frontend/src/components/settings/sync-
   panel.tsx`) intentionally tracks only the explicitly-generated key for this reason rather
   than resyncing from whatever key a script-generation fetch happens to embed.
+- `DocumentScraper` (L5, `layers/l5_document_intel/scraper.py`) is a real HTTP scraper and is wired
+  into `pipeline.py`'s `process_record` via `_run_coroutine_sync()` - a small helper needed because
+  `scrape_page_to_markdown` is `async def` while `process_record` is sync, and is itself called both
+  from plain sync contexts (CLI, `pipeline.run()`) and from inside FastAPI's `async def
+  upload_catalog`, where a loop is already running and bare `asyncio.run()` would raise. L4's URL
+  discovery (`l4_discovery/discovery.py`) is a best-effort guess
+  (`https://www.<domain>/product/<mpn>`) unless Firecrawl resolves something better, so most rows
+  legitimately hit a 404/wrong page today and L6 correctly ABSTAINS rather than fabricating -
+  expected until L4 accuracy improves (a separate, tracked effort), not an L5/L6 bug. L6's Step 1 LOV
+  match (`l6_extraction/extractor.py`) is scoped to an attribute's own label line plus the next line
+  (`_label_window()`), not the whole document - matching against the whole document let one
+  attribute's value collide with a same-shaped substring elsewhere in a longer real page.
+- The test suite stubs L5 by default: `tests/conftest.py`'s autouse `_stub_l5_scraper` fixture
+  replaces `DocumentScraper.scrape_page_to_markdown` with static multi-category spec text for every
+  test, so the broader suite (throughput, batching, classification, CSV export shape...) stays
+  fast/offline/deterministic instead of depending on live manufacturer sites staying reachable and
+  unchanged. Tests that need the real HTTP path opt out with `@pytest.mark.real_network` (see
+  `tests/test_l5_real_scraping.py`).
+- The Taxonomy admin page (`/taxonomy`, admin-gated like Knowledge Graph/Benchmark) lets a
+  business user upload a CSV/XLSX or hand-add `(Classpath, Attribute Label, Attribute Values,
+  UOM)` rows, and actually drives L2 classification + L3's attribute schema from it - see
+  `core/taxonomy_store.py`'s `TaxonomyStore` (persisted to `data/taxonomy_overrides.json`,
+  gitignored like `api_keys.json`). `effective_dictionary()`/`effective_graph_categories()`
+  return `None` until something is customized, so `ProductClassifier`/`TaxonomyGraph` fall
+  through to their own untouched hardcoded defaults (`TAXONOMY_DICTIONARY` /
+  `l3_knowledge_graph.graph.DEFAULT_CATEGORY_SCHEMAS`) - zero regression for the common case
+  of nobody having customized anything. Classpath has two textual formats in play: the
+  no-space `"Dept>Class>Fine"` `TaxonomyStore`/`DeliveryFormatExporter` convention vs. the
+  `" > "`-spaced `Classpath.full_path`/`TaxonomyGraph` node-key convention -
+  `taxonomy_store.split_classpath`/`space_format` convert between them. Once customized,
+  `TaxonomyStore` always holds the FULL effective category list (never a delta), and
+  `TaxonomyGraph(custom_categories=...)` treats it as a complete replacement of
+  `_build_default_classpath_schemas()` rather than an overlay, so a re-uploaded category with
+  fewer values can't leave stale `ALLOWS_VALUE` edges behind. A classpath matching one of
+  `TAXONOMY_DICTIONARY`'s original 18 keeps its exact hand-tuned Stage-A keywords even after
+  customization (only genuinely new classpaths fall back to `_derive_keywords`'s leaf-name
+  heuristic), so adding one custom category never degrades classification of the pre-existing
+  set. `UniHAPPipeline.refresh_taxonomy()` rebuilds `.classifier`/`.graph` in place (and
+  re-points `.extractor.graph`) so the taxonomy router's upload/add/reset endpoints take
+  effect on the next catalog run with no API restart.
 
 ## Maintaining this file
 

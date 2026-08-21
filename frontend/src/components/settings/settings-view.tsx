@@ -1,8 +1,8 @@
 import { ScrollReveal } from "@/components/common/scroll-reveal";
+import { AccountStatus } from "@/components/settings/account-status";
 import { ColumnVisibilityPanel } from "@/components/settings/column-visibility-panel";
 import { CuratorNameForm } from "@/components/settings/curator-name-form";
 import { PageSizePreference } from "@/components/settings/page-size-preference";
-import { RoleToggle } from "@/components/settings/role-toggle";
 import { SystemSettingsTabs } from "@/components/settings/system-settings-tabs";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -18,9 +18,9 @@ export function SettingsView() {
         <ScrollReveal>
           <Card>
             <CardHeader>
-              <CardTitle>Role</CardTitle>
+              <CardTitle>Account</CardTitle>
             </CardHeader>
-            <RoleToggle />
+            <AccountStatus />
           </Card>
         </ScrollReveal>
 

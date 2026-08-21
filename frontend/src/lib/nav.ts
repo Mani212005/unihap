@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FileOutput, Gauge, Network, PackageSearch, Settings as SettingsIcon, Share2 } from "lucide-react";
+import { FileOutput, FolderTree, Gauge, Network, PackageSearch, Settings as SettingsIcon, Share2 } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -15,6 +15,7 @@ export const NORMAL_NAV_ITEMS: NavItem[] = [
 ];
 
 export const ADMIN_NAV_ITEMS: NavItem[] = [
+  { href: "/taxonomy", label: "Taxonomy", icon: FolderTree },
   { href: "/knowledge-graph", label: "Knowledge Graph", icon: Network },
   { href: "/benchmark", label: "Benchmark", icon: Gauge },
 ];

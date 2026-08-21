@@ -147,6 +147,37 @@ export interface CatalogSourceInfo {
   execution_time_seconds: number;
 }
 
+// --- Taxonomy Admin --------------------------------------------------------------------
+
+export interface TaxonomyAttributeEntry {
+  label: string;
+  values: string[];
+  uom: string | null;
+}
+
+export interface TaxonomyCategoryEntry {
+  classpath: string;
+  attributes: TaxonomyAttributeEntry[];
+}
+
+export interface TaxonomyListResponse {
+  categories: TaxonomyCategoryEntry[];
+  total_categories: number;
+  total_attributes: number;
+  is_customized: boolean;
+}
+
+export interface TaxonomyAttributeInput {
+  label: string;
+  values: string[];
+  uom?: string;
+}
+
+export interface TaxonomyCategoryInput {
+  classpath: string;
+  attributes: TaxonomyAttributeInput[];
+}
+
 // --- Knowledge Graph Visualizer ------------------------------------------------------
 
 export interface TaxonomyAttributeOut {

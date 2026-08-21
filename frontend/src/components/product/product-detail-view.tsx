@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { AttributeCorrectionForm } from "@/components/product/attribute-correction-form";
 import { AttributesTable } from "@/components/product/attributes-table";
-import { AuditTrail } from "@/components/product/audit-trail";
+import { HistorySection } from "@/components/product/history-section";
 import { CurationPanel } from "@/components/product/curation-panel";
 import { DescriptionTabs } from "@/components/product/description-tabs";
 import { SourcePanel } from "@/components/product/source-panel";
@@ -107,7 +107,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
 
               <ScrollReveal delay={0.15}>
                 <Card>
-                  <AuditTrail entries={product.audit_trail} />
+                  <HistorySection entries={product.audit_trail} />
                 </Card>
               </ScrollReveal>
             </div>

@@ -37,6 +37,23 @@ from unihap.core.models import AttributeValue, ProvenanceSpan, StatusTag
 from unihap.layers.l3_knowledge_graph.graph import TaxonomyGraph
 
 
+def _label_window(text: str, label_idx: int, label_len: int) -> str:
+    """Returns the line containing an attribute's label plus the following
+    line, e.g. to also catch table layouts where the value sits on its own
+    line right after the label. Step-1 LOV matching is scoped to just this
+    window, not the whole document - an unscoped search let an unrelated
+    line's substring (e.g. "4" inside "Blade Diameter: 7-1/4 in") masquerade
+    as another attribute's value (e.g. "Number of Wash Cycles")."""
+    line_start = text.rfind("\n", 0, label_idx) + 1
+    end_of_label_line = text.find("\n", label_idx + label_len)
+    if end_of_label_line == -1:
+        return text[line_start:]
+    next_line_end = text.find("\n", end_of_label_line + 1)
+    if next_line_end == -1:
+        next_line_end = len(text)
+    return text[line_start:next_line_end]
+
+
 class AttributeExtractor:
     """Constrained RAG Attribute Extractor with live Groq LLaMA-3.3-70B JSON mode."""
 
@@ -132,17 +149,23 @@ Return a JSON object with this exact schema:
 
         unresolved_attrs: List[str] = []
 
-        # Step 1: Fast local deterministic RAG span matching
+        # Step 1: Fast local deterministic RAG span matching, scoped to a window
+        # around this attribute's own label so an unrelated section of a long
+        # document can't be mistaken for this attribute's value.
         for attr in allowed_attrs:
             allowed_lovs = lov_dict.get(attr, [])
             matched_val = None
             matched_span = None
 
-            for val in allowed_lovs:
-                if val.lower() in text_lower:
-                    matched_val = val
-                    matched_span = f"{attr}: {val}"
-                    break
+            label_idx = text_lower.find(attr.lower())
+            if label_idx != -1:
+                window = _label_window(text_lower, label_idx, len(attr))
+
+                for val in allowed_lovs:
+                    if val.lower() in window:
+                        matched_val = val
+                        matched_span = f"{attr}: {val}"
+                        break
 
             # Step 2: Raw catalog attribute fallback with canonical synonym check
             if not matched_val and raw_attributes and attr in raw_attributes:
