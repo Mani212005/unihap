@@ -137,3 +137,23 @@ class PipelineResult(BaseModel):
     rejected_count: int = 0
     records: List[EnrichedProductRecord] = Field(default_factory=list)
     execution_time_seconds: float = 0.0
+
+
+class TaxonomyAttribute(BaseModel):
+    """One `(Classpath, Attribute)` row's LOV shape, matching the reference file format
+    the hackathon organizers described: `Attribute Label | Attribute Values | UOM`."""
+
+    label: str = Field(min_length=1, max_length=200)
+    values: List[str] = Field(default_factory=list)
+    uom: Optional[str] = Field(default=None, max_length=50)
+
+
+class TaxonomyCategory(BaseModel):
+    """One Classpath's full attribute schema - the unit the Taxonomy admin store persists,
+    uploads are parsed into, and `TaxonomyStore` converts into the shapes `ProductClassifier`
+    and `TaxonomyGraph` consume. `classpath` uses the same `"Dept>Class>Fine"` (no spaces)
+    format as `DeliveryFormatExporter`'s `Classpath` output column, not `Classpath.full_path`'s
+    `" > "` spacing - see `unihap.core.taxonomy_store.space_format`."""
+
+    classpath: str = Field(min_length=1, max_length=500)
+    attributes: List[TaxonomyAttribute] = Field(default_factory=list)

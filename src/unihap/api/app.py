@@ -9,7 +9,9 @@ PURPOSE:
     state and must explicitly upload their own dataset or reset to the bundled
     sample, rather than the API silently running the pipeline against a fixed
     sample dataset on every startup. CORS is scoped to an explicit local-dev origin
-    allowlist, never a wildcard.
+    allowlist, never a wildcard. `taxonomy_store` is likewise injectable (defaults to
+    `TaxonomyStore()`'s real `data/taxonomy_overrides.json` path) so tests can isolate
+    it to a tmp path the same way `pipeline`'s `curation_store` already is.
 ==============================================================================
 """
 
@@ -19,8 +21,19 @@ from typing import List, Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from unihap.api.routers import benchmark, catalog, knowledge_graph, metrics, products, settings, sync, syndication
+from unihap.api.routers import (
+    benchmark,
+    catalog,
+    knowledge_graph,
+    metrics,
+    products,
+    settings,
+    sync,
+    syndication,
+    taxonomy,
+)
 from unihap.api.store import ProductStore
+from unihap.core.taxonomy_store import TaxonomyStore
 from unihap.pipeline import UniHAPPipeline
 
 DEFAULT_CORS_ORIGINS = [
@@ -33,6 +46,7 @@ def create_app(
     catalog_file: Optional[Path] = None,
     pipeline: Optional[UniHAPPipeline] = None,
     cors_origins: Optional[List[str]] = None,
+    taxonomy_store: Optional[TaxonomyStore] = None,
 ) -> FastAPI:
     """Builds the FastAPI HITL review backend, wired to the real pipeline/ReviewQueueManager."""
     app = FastAPI(
@@ -49,8 +63,13 @@ def create_app(
         allow_headers=["Content-Type"],
     )
 
-    active_pipeline = pipeline or UniHAPPipeline()
+    active_taxonomy_store = taxonomy_store or TaxonomyStore()
+    active_pipeline = pipeline or UniHAPPipeline(
+        taxonomy_dictionary=active_taxonomy_store.effective_dictionary(),
+        taxonomy_categories=active_taxonomy_store.effective_graph_categories(),
+    )
     app.state.store = ProductStore(pipeline=active_pipeline, catalog_file=catalog_file)
+    app.state.taxonomy_store = active_taxonomy_store
 
     app.include_router(products.router)
     app.include_router(metrics.router)
@@ -60,5 +79,6 @@ def create_app(
     app.include_router(settings.router)
     app.include_router(sync.router)
     app.include_router(syndication.router)
+    app.include_router(taxonomy.router)
 
     return app

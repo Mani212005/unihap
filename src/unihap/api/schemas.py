@@ -185,6 +185,38 @@ class CatalogSourceInfo(BaseModel):
     execution_time_seconds: float = 0.0
 
 
+# --- Taxonomy Admin --------------------------------------------------------------------
+
+
+class TaxonomyAttributeIn(BaseModel):
+    label: str = Field(min_length=1, max_length=200)
+    values: List[str] = Field(default_factory=list, max_length=500)
+    uom: Optional[str] = Field(default=None, max_length=50)
+
+
+class TaxonomyCategoryIn(BaseModel):
+    classpath: str = Field(min_length=1, max_length=500)
+    attributes: List[TaxonomyAttributeIn] = Field(default_factory=list, max_length=200)
+
+
+class TaxonomyAttributeEntryOut(BaseModel):
+    label: str
+    values: List[str]
+    uom: Optional[str] = None
+
+
+class TaxonomyCategoryOut(BaseModel):
+    classpath: str
+    attributes: List[TaxonomyAttributeEntryOut]
+
+
+class TaxonomyListResponse(BaseModel):
+    categories: List[TaxonomyCategoryOut]
+    total_categories: int
+    total_attributes: int
+    is_customized: bool
+
+
 # --- Knowledge Graph Visualizer ------------------------------------------------------
 
 

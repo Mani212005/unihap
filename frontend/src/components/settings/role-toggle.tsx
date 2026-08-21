@@ -7,7 +7,7 @@ import type { Role } from "@/lib/roles";
 
 const ROLE_OPTIONS: { value: Role; label: string; description: string }[] = [
   { value: "normal", label: "Normal", description: "Catalog, Output, Syndication, and Settings." },
-  { value: "admin", label: "Administrator", description: "Adds Knowledge Graph, Benchmark, and Sheets sync." },
+  { value: "admin", label: "Administrator", description: "Adds Taxonomy, Knowledge Graph, Benchmark, and Sheets sync." },
 ];
 
 export function RoleToggle() {

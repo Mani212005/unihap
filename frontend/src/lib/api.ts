@@ -24,6 +24,8 @@ import type {
   SyncSnippetsResponse,
   SyndicationChannel,
   SystemConfigResponse,
+  TaxonomyCategoryInput,
+  TaxonomyListResponse,
   WebhookPushResponse,
 } from "@/types";
 
@@ -168,6 +170,29 @@ export const api = {
     return apiFetch<DeliveryPreviewResponse>(`/api/v1/catalog/export/preview${query}`);
   },
 
+  // --- Taxonomy Admin --------------------------------------------------------------------
+
+  getTaxonomy(): Promise<TaxonomyListResponse> {
+    return apiFetch<TaxonomyListResponse>("/api/v1/taxonomy");
+  },
+
+  addTaxonomyCategory(body: TaxonomyCategoryInput): Promise<TaxonomyListResponse> {
+    return apiFetch<TaxonomyListResponse>("/api/v1/taxonomy/categories", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  uploadTaxonomy(file: File, mode: "replace" | "merge"): Promise<TaxonomyListResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiUpload<TaxonomyListResponse>(`/api/v1/taxonomy/upload?mode=${mode}`, formData);
+  },
+
+  resetTaxonomy(): Promise<TaxonomyListResponse> {
+    return apiFetch<TaxonomyListResponse>("/api/v1/taxonomy/reset", { method: "POST" });
+  },
+
   // --- Knowledge Graph Visualizer -------------------------------------------------------
 
   getKnowledgeGraphSchemas(): Promise<KnowledgeGraphSchemasResponse> {
@@ -253,6 +278,10 @@ export const catalogSourceKeys = {
 
 export const deliveryPreviewKeys = {
   page: (params: { page: number; limit: number }) => ["catalog", "export-preview", params] as const,
+};
+
+export const taxonomyKeys = {
+  all: ["taxonomy"] as const,
 };
 
 export const knowledgeGraphKeys = {
