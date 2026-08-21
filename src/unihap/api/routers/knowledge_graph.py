@@ -41,7 +41,7 @@ def get_schemas(request: Request) -> schemas.KnowledgeGraphSchemasResponse:
     for cp in classpaths:
         attrs = graph.get_allowed_attributes(cp)
         attribute_out = [
-            schemas.TaxonomyAttributeOut(name=a, allowed_values=graph.get_allowed_values(a)) for a in attrs
+            schemas.TaxonomyAttributeOut(name=a, allowed_values=graph.get_allowed_values(cp, a)) for a in attrs
         ]
         schema_list.append(
             schemas.TaxonomySchemaOut(classpath=cp, attributes=attribute_out, cypher_snippet=_cypher_snippet(cp))

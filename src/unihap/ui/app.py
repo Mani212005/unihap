@@ -380,7 +380,7 @@ with tab2:
         attrs = kg.get_allowed_attributes(selected_cp)
         st.markdown(f"**Target Schema Attributes ({len(attrs)}):**")
         for a in attrs:
-            lovs = kg.get_allowed_values(a)
+            lovs = kg.get_allowed_values(selected_cp, a)
             st.markdown(f"- **`{a}`**: {len(lovs)} allowed LOVs ({', '.join(lovs[:3])}...)")
 
         st.markdown("---")
@@ -406,7 +406,7 @@ RETURN c, r, a, v LIMIT 50;""",
             mermaid_lines.append(f"  CP -->|HAS_ATTRIBUTE| {attr_id}")
             mermaid_lines.append(f"  style {attr_id} fill:#e8f0fe,stroke:#1a73e8,stroke-width:1px,color:#1967d2")
 
-            lovs = kg.get_allowed_values(attr)
+            lovs = kg.get_allowed_values(selected_cp, attr)
             for l_idx, lov in enumerate(lovs[:5]):
                 lov_id = f"V{idx}_{l_idx}"
                 safe_lov = lov.replace('"', "")

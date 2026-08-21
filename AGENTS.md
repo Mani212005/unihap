@@ -69,6 +69,15 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   them `thresholds_are_configurable: false` rather than exposing controls that would silently do
   nothing. `settings.groq_model`/`groq_fallback_models` are the one part of that panel that IS real
   (read by `classifier.py`/`extractor.py`).
+- `TaxonomyGraph` (`layers/l3_knowledge_graph/graph.py`) keys attribute nodes as
+  `(classpath, attribute_name)` tuples, not bare attribute-name strings - shared names like
+  `"Series"` used to collide into one node whose `ALLOWS_VALUE` edges unioned every category's
+  LOV values regardless of which product was being processed. `get_allowed_values(classpath,
+  attribute)` takes both now; `Neo4jExporter._node_key()` maps an attribute node back to its
+  plain `data["name"]` for Cypher export, since the exported `Attribute.name` property must stay
+  a plain string (and Neo4j's own `Attribute.name` uniqueness constraint still collapses
+  same-named attributes across categories on export - that's a pre-existing Neo4j-schema
+  limitation, not something this in-memory graph fix addresses).
 - `SheetsSyncManager` (`core/sheets_sync.py`) is a known demo stub, not a real Sheets/Excel
   integration - see the open captain decision `unihap-deep-audit-decision-sheets-sync-real-
   implementation`. Do not extend it into a real integration without that decision being resolved.

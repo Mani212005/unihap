@@ -97,6 +97,8 @@ class EnrichedProductRecord(BaseModel):
 
     row_id: str
     mpn: str
+    part_desc: Optional[str] = None
+    part_manuf: Optional[str] = None
     canonical_manufacturer: str
     canonical_brand: Optional[str] = None
     manufacturer_confidence: float = 1.0

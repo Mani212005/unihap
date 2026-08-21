@@ -59,6 +59,17 @@ class Neo4jExporter:
         self.graph = graph or TaxonomyGraph()
 
     @staticmethod
+    def _node_key(node, data) -> str:
+        """Returns the Cypher-identifying string for a graph node.
+
+        Attribute nodes are keyed internally as `(classpath, attribute_name)` tuples so
+        that LOV lookups can be scoped per category (see `TaxonomyGraph._add_category_schema`),
+        but the exported `Attribute.name` property must still be the plain attribute name -
+        `data["name"]` carries that, while every other node type's key is already a string.
+        """
+        return data.get("name", node) if data.get("type") == "attribute" else node
+
+    @staticmethod
     def _escape_cypher_string(value: str) -> str:
         """
         Escapes a value for safe interpolation into a single-quoted Cypher string literal
@@ -95,7 +106,7 @@ class Neo4jExporter:
             if spec is None:
                 continue
             var, label, prop = spec
-            safe_node = self._escape_cypher_string(node)
+            safe_node = self._escape_cypher_string(self._node_key(node, data))
             lines.append(f"MERGE ({var}:{label} {{{prop}: '{safe_node}'}});")
 
         lines.append("\n// 3. Structural Graph Relationships")
@@ -104,8 +115,8 @@ class Neo4jExporter:
             if spec is None:
                 continue
             (u_var, u_label, u_prop), (v_var, v_label, v_prop), rel = spec
-            safe_u = self._escape_cypher_string(u)
-            safe_v = self._escape_cypher_string(v)
+            safe_u = self._escape_cypher_string(self._node_key(u, self.graph.graph.nodes[u]))
+            safe_v = self._escape_cypher_string(self._node_key(v, self.graph.graph.nodes[v]))
             lines.append(
                 f"MATCH ({u_var}:{u_label} {{{u_prop}: '{safe_u}'}}), ({v_var}:{v_label} {{{v_prop}: '{safe_v}'}}) "
                 f"MERGE ({u_var})-[:{rel}]->({v_var});"
@@ -129,7 +140,7 @@ class Neo4jExporter:
             if spec is None:
                 continue
             _, label, prop = spec
-            yield f"MERGE (n:{label} {{{prop}: $value}})", {"value": node}
+            yield f"MERGE (n:{label} {{{prop}: $value}})", {"value": self._node_key(node, data)}
 
     def _iter_edge_queries(self):
         """Yields (parameterized_query, params) pairs for every edge, for live driver execution."""
@@ -138,11 +149,14 @@ class Neo4jExporter:
             if spec is None:
                 continue
             (_, u_label, u_prop), (_, v_label, v_prop), rel = spec
-            query = (
-                f"MATCH (u:{u_label} {{{u_prop}: $u}}), (v:{v_label} {{{v_prop}: $v}}) "
-                f"MERGE (u)-[:{rel}]->(v)"
+            query = f"MATCH (u:{u_label} {{{u_prop}: $u}}), (v:{v_label} {{{v_prop}: $v}}) MERGE (u)-[:{rel}]->(v)"
+            yield (
+                query,
+                {
+                    "u": self._node_key(u, self.graph.graph.nodes[u]),
+                    "v": self._node_key(v, self.graph.graph.nodes[v]),
+                },
             )
-            yield query, {"u": u, "v": v}
 
     def sync_to_live_neo4j(
         self,
