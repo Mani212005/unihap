@@ -77,3 +77,6 @@ data/cache/
 # Secrets (API keys / credentials must never be committed)
 data/api_keys.json
 *api_keys.json
+
+# Runtime state persisted by the Taxonomy admin page (empty/absent = default taxonomy)
+data/taxonomy_overrides.json

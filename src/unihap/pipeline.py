@@ -31,7 +31,7 @@ import asyncio
 import concurrent.futures
 import time
 from pathlib import Path
-from typing import Coroutine, List, Optional, Union
+from typing import Coroutine, Dict, List, Optional, Union
 
 from unihap.core.logging import logger
 from unihap.core.models import EnrichedProductRecord, PipelineResult, ProductRecord, StatusTag
@@ -72,11 +72,19 @@ def _run_coroutine_sync(coro: Coroutine):
 class UniHAPPipeline:
     """Master 12-layer Product Intelligence Enrichment Pipeline."""
 
-    def __init__(self):
+    def __init__(
+        self,
+        taxonomy_dictionary: Optional[List[Dict]] = None,
+        taxonomy_categories: Optional[List[Dict]] = None,
+    ):
+        """`taxonomy_dictionary`/`taxonomy_categories` let the API layer wire in the
+        Taxonomy admin page's effective taxonomy (`TaxonomyStore.effective_dictionary()`/
+        `.effective_graph_categories()`); every other caller (CLI, MCP server, Streamlit,
+        tests) passes neither and gets today's exact hardcoded defaults, unchanged."""
         self.ingestor = CatalogIngestor()
         self.entity_resolver = EntityResolver()
-        self.classifier = ProductClassifier()
-        self.graph = TaxonomyGraph()
+        self.classifier = ProductClassifier(taxonomy=taxonomy_dictionary)
+        self.graph = TaxonomyGraph(custom_categories=taxonomy_categories)
         self.discoverer = SourceDiscoverer()
         self.scraper = DocumentScraper()
         self.extractor = AttributeExtractor(graph=self.graph)
@@ -87,6 +95,18 @@ class UniHAPPipeline:
         self.curation_store = CurationStore()
         self.asset_manager = DigitalAssetManager()
         self.evaluator = BenchmarkEvaluator()
+
+    def refresh_taxonomy(
+        self, taxonomy_dictionary: Optional[List[Dict]], taxonomy_categories: Optional[List[Dict]]
+    ) -> None:
+        """Rebuilds the classifier and knowledge graph in place from a newly effective
+        taxonomy, without touching the rest of pipeline state (HITL queue, curation
+        store) - called by the Taxonomy admin page's upload/add/reset endpoints so a
+        running pipeline picks up the change on its next catalog run without an API
+        restart."""
+        self.classifier = ProductClassifier(taxonomy=taxonomy_dictionary)
+        self.graph = TaxonomyGraph(custom_categories=taxonomy_categories)
+        self.extractor.graph = self.graph
 
     def process_record(self, raw: ProductRecord) -> EnrichedProductRecord:
         """Processes a single product record through all 12 pipeline layers."""

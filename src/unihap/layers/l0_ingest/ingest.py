@@ -111,6 +111,32 @@ class CatalogIngestor:
         return recovered
 
     @staticmethod
+    def _read_csv_with_encoding_fallback(p: Path) -> pd.DataFrame:
+        """Reads a CSV trying `utf-8-sig`/`utf-8`/`latin-1`/`cp1252` in order (inserting
+        `utf-16` first if a UTF-16 BOM is detected, e.g. Excel's "Unicode Text" export) -
+        shared by `parse_file` and `TaxonomyIngestor` so both get the same encoding
+        recovery instead of a second, divergent CSV-reading path."""
+        encodings_to_try = ["utf-8-sig", "utf-8", "latin-1", "cp1252"]
+        with open(p, "rb") as raw_head:
+            head = raw_head.read(2)
+        if head in (b"\xff\xfe", b"\xfe\xff"):
+            encodings_to_try.insert(2, "utf-16")
+        df = None
+        last_err = None
+        for enc in encodings_to_try:
+            try:
+                df = pd.read_csv(p, encoding=enc)
+                break
+            except UnicodeDecodeError as err:
+                # Only a decode failure should fall through to the next encoding; a
+                # genuine structural parse error (bad quoting, ragged rows) is not an
+                # encoding problem and should surface immediately with its real message.
+                last_err = err
+        if df is None:
+            raise IngestError(f"Failed to parse CSV with standard encodings: {last_err}")
+        return df
+
+    @staticmethod
     def clean_cell_value(val: any) -> any:
         """Strips whitespace and converts placeholder strings to None."""
         if pd.isna(val) or val is None:
@@ -134,31 +160,13 @@ class CatalogIngestor:
             if p.suffix.lower() in [".xlsx", ".xls"]:
                 df = self._read_xlsx_with_header_recovery(p)
             elif p.suffix.lower() == ".csv":
-                encodings_to_try = ["utf-8-sig", "utf-8", "latin-1", "cp1252"]
                 # A UTF-16 BOM (little- or big-endian) signals a UTF-16 export, e.g.
                 # Excel's "Unicode Text" CSV format. Without this check, utf-8/utf-8-sig
                 # correctly fail on it, but latin-1 "succeeds" by misreading the BOM and
                 # embedded NUL bytes, silently producing garbled headers and blank rows
-                # instead of a real decode. Detect it up front and try utf-16 before the
-                # lossy 8-bit fallbacks.
-                with open(p, "rb") as raw_head:
-                    head = raw_head.read(2)
-                if head in (b"\xff\xfe", b"\xfe\xff"):
-                    encodings_to_try.insert(2, "utf-16")
-                df = None
-                last_err = None
-                for enc in encodings_to_try:
-                    try:
-                        df = pd.read_csv(p, encoding=enc)
-                        break
-                    except UnicodeDecodeError as err:
-                        # Only a decode failure should fall through to the next
-                        # encoding; a genuine structural parse error (bad quoting,
-                        # ragged rows) is not an encoding problem and should surface
-                        # immediately with its real message.
-                        last_err = err
-                if df is None:
-                    raise IngestError(f"Failed to parse CSV with standard encodings: {last_err}")
+                # instead of a real decode. `_read_csv_with_encoding_fallback` detects it
+                # up front and tries utf-16 before the lossy 8-bit fallbacks.
+                df = self._read_csv_with_encoding_fallback(p)
             else:
                 raise IngestError(f"Unsupported file format: {p.suffix}")
         except Exception as e:

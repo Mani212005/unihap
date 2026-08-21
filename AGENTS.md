@@ -43,11 +43,11 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   products/metrics: routers call straight through to the real `UniHAPPipeline`/`ReviewQueueManager`/
   `CurationStore`/`ScaleEngine`/`SchemaOrgExporter`/`SheetsSyncManager`/`ChannelSyndicator` - no
   second data path. The Next.js frontend mirrors this 1:1 under `frontend/src/app/` (`/catalog`,
-  `/output`, `/knowledge-graph`, `/benchmark`, `/settings`, `/syndication`) plus a per-product
-  attribute correction form on `/catalog/[id]`. Every page is wrapped in a persistent sidebar
-  (`components/layout/page-shell.tsx` + `sidebar.tsx`) with two nav tiers: normal (Catalog,
-  Output, Syndication, Settings) and admin (Knowledge Graph, Benchmark) - admin routes stay
-  directly reachable by URL regardless of role, only their nav entries are gated. `PageShell`
+  `/output`, `/taxonomy`, `/knowledge-graph`, `/benchmark`, `/settings`, `/syndication`) plus a
+  per-product attribute correction form on `/catalog/[id]`. Every page is wrapped in a persistent
+  sidebar (`components/layout/page-shell.tsx` + `sidebar.tsx`) with two nav tiers: normal (Catalog,
+  Output, Syndication, Settings) and admin (Taxonomy, Knowledge Graph, Benchmark) - admin routes
+  stay directly reachable by URL regardless of role, only their nav entries are gated. `PageShell`
   also wraps every page in `components/layout/auth-gate.tsx`, a demo login gate: unauthenticated
   visits (typed URL or nav click) render the gate/login modal in place of page content instead of
   redirecting. Login is a fixed-credential, client-only demo (`lib/auth.ts`'s
@@ -113,6 +113,28 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   fast/offline/deterministic instead of depending on live manufacturer sites staying reachable and
   unchanged. Tests that need the real HTTP path opt out with `@pytest.mark.real_network` (see
   `tests/test_l5_real_scraping.py`).
+- The Taxonomy admin page (`/taxonomy`, admin-gated like Knowledge Graph/Benchmark) lets a
+  business user upload a CSV/XLSX or hand-add `(Classpath, Attribute Label, Attribute Values,
+  UOM)` rows, and actually drives L2 classification + L3's attribute schema from it - see
+  `core/taxonomy_store.py`'s `TaxonomyStore` (persisted to `data/taxonomy_overrides.json`,
+  gitignored like `api_keys.json`). `effective_dictionary()`/`effective_graph_categories()`
+  return `None` until something is customized, so `ProductClassifier`/`TaxonomyGraph` fall
+  through to their own untouched hardcoded defaults (`TAXONOMY_DICTIONARY` /
+  `l3_knowledge_graph.graph.DEFAULT_CATEGORY_SCHEMAS`) - zero regression for the common case
+  of nobody having customized anything. Classpath has two textual formats in play: the
+  no-space `"Dept>Class>Fine"` `TaxonomyStore`/`DeliveryFormatExporter` convention vs. the
+  `" > "`-spaced `Classpath.full_path`/`TaxonomyGraph` node-key convention -
+  `taxonomy_store.split_classpath`/`space_format` convert between them. Once customized,
+  `TaxonomyStore` always holds the FULL effective category list (never a delta), and
+  `TaxonomyGraph(custom_categories=...)` treats it as a complete replacement of
+  `_build_default_classpath_schemas()` rather than an overlay, so a re-uploaded category with
+  fewer values can't leave stale `ALLOWS_VALUE` edges behind. A classpath matching one of
+  `TAXONOMY_DICTIONARY`'s original 18 keeps its exact hand-tuned Stage-A keywords even after
+  customization (only genuinely new classpaths fall back to `_derive_keywords`'s leaf-name
+  heuristic), so adding one custom category never degrades classification of the pre-existing
+  set. `UniHAPPipeline.refresh_taxonomy()` rebuilds `.classifier`/`.graph` in place (and
+  re-points `.extractor.graph`) so the taxonomy router's upload/add/reset endpoints take
+  effect on the next catalog run with no API restart.
 
 ## Maintaining this file
 
