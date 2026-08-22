@@ -1,10 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, ShieldCheck, X } from "lucide-react";
+import { LogOut, Menu, ShieldCheck, User, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useLiveAnnouncer } from "@/components/common/live-region";
+import { useAuth } from "@/hooks/use-auth";
 import { useRole } from "@/hooks/use-role";
 import { DURATION, EASE_OUT } from "@/lib/animations";
 import { ADMIN_NAV_ITEMS, NORMAL_NAV_ITEMS, type NavItem } from "@/lib/nav";
@@ -55,6 +57,41 @@ function NavGroups({ pathname, onNavigate }: { pathname: string | null; onNaviga
   );
 }
 
+function AccountBar() {
+  const { role, logout } = useAuth();
+  const announce = useLiveAnnouncer();
+  const router = useRouter();
+
+  if (!role) return null;
+
+  function handleLogout() {
+    logout();
+    announce("Logged out.");
+    router.push("/");
+  }
+
+  const label = role === "admin" ? "Administrator" : "Normal User";
+  const Icon = role === "admin" ? ShieldCheck : User;
+
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-3">
+      <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold uppercase tracking-wide text-text-muted">
+        <Icon size={14} className="shrink-0 text-brand-text" />
+        <span className="truncate">{label}</span>
+      </span>
+      <button
+        type="button"
+        onClick={handleLogout}
+        aria-label="Log out"
+        className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-text-muted transition-colors hover:bg-bg-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+      >
+        <LogOut size={14} />
+        Log out
+      </button>
+    </div>
+  );
+}
+
 function BrandMark() {
   return (
     <Link href="/" className="flex h-16 shrink-0 items-center px-5 text-sm font-bold uppercase tracking-[0.3em] text-text-primary">
@@ -85,6 +122,7 @@ export function Sidebar() {
       <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-bg md:flex">
         <BrandMark />
         <NavGroups pathname={pathname} />
+        <AccountBar />
       </aside>
 
       <div
@@ -141,6 +179,7 @@ export function Sidebar() {
                 </button>
               </div>
               <NavGroups pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+              <AccountBar />
             </motion.aside>
           </div>
         )}

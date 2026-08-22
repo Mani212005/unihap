@@ -206,6 +206,17 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   re-points `.extractor.graph`) so the taxonomy router's upload/add/reset endpoints take
   effect on the next catalog run with no API restart.
 
+- `frontend/src/components/ui/modal.tsx`'s `Modal` renders via `createPortal(..., document.body)`
+  rather than inline in the component tree - it used to render inline, which broke `LoginModal`
+  when invoked from `components/layout/header.tsx` (used on the landing page): the header has
+  `backdrop-blur-sm` (a `backdrop-filter`), and per the CSS spec any ancestor with `filter`/
+  `backdrop-filter`/`transform`/`perspective`/`contain` becomes the containing block for
+  `position: fixed` descendants, so the modal's `fixed inset-0` centered itself relative to the
+  64px-tall header instead of the viewport (confirmed live: dialog rendered ~300px above the
+  visible viewport). Portaling to `document.body` sidesteps this regardless of what ancestor
+  styling gets added later - don't revert to inline rendering "for simplicity" without
+  re-checking every call site's ancestor chain for filter/transform.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
