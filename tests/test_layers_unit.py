@@ -169,17 +169,18 @@ def test_layer_4_find_product_url_returns_none_without_verification(monkeypatch)
     assert discoverer.find_product_url("Kohler", "K-596-BL") is None
 
 
-def test_layer_4_blocklist_is_case_insensitive():
+def test_layer_4_blocklist_is_case_insensitive(monkeypatch):
     """Regression test for report.md P0-4: mixed/upper-case blocklisted domains must
     still be rejected, not just their lowercase form."""
     discoverer = SourceDiscoverer()
+    monkeypatch.setattr(discoverer.profiles, "save", lambda: None)
 
-    # Seed the domain cache directly with mixed-case and upper-case blocklisted
-    # domains, simulating what a live Wikidata lookup or a pre-populated cache
-    # entry could return before this fix.
-    discoverer.domain_cache["MixedCaseBrand"] = "Amazon.com"
-    discoverer.domain_cache["UpperCaseBrand"] = "AMAZON.COM"
-    discoverer.domain_cache["LowerCaseBrand"] = "amazon.com"
+    # Seed the company profile store directly with mixed-case and upper-case
+    # blocklisted domains, simulating what a live Wikidata lookup or a
+    # pre-populated cache entry could return before this fix.
+    discoverer.profiles.set_domain("MixedCaseBrand", "Amazon.com", "test")
+    discoverer.profiles.set_domain("UpperCaseBrand", "AMAZON.COM", "test")
+    discoverer.profiles.set_domain("LowerCaseBrand", "amazon.com", "test")
 
     assert discoverer.find_product_url("MixedCaseBrand", "MPN-1") is None
     assert discoverer.find_product_url("UpperCaseBrand", "MPN-2") is None
@@ -202,7 +203,7 @@ def test_layer_4_freshly_discovered_domain_requires_live_http_check(monkeypatch)
     result = discoverer.resolve_manufacturer_domain("Some Never Before Seen Manufacturer")
 
     assert result is None
-    assert "Some Never Before Seen Manufacturer" not in discoverer.domain_cache
+    assert not discoverer.profiles.has("Some Never Before Seen Manufacturer")
 
 
 def test_layer_4_freshly_discovered_domain_cached_when_dns_and_live(monkeypatch):
@@ -213,12 +214,12 @@ def test_layer_4_freshly_discovered_domain_cached_when_dns_and_live(monkeypatch)
     monkeypatch.setattr(discoverer, "_resolve_via_firecrawl_search", lambda m: None)
     monkeypatch.setattr(discoverer, "_validate_dns_resolution", lambda d: True)
     monkeypatch.setattr(discoverer, "_domain_is_live", lambda d: True)
-    monkeypatch.setattr(discoverer, "_save_cache", lambda: None)
+    monkeypatch.setattr(discoverer.profiles, "save", lambda: None)
 
     result = discoverer.resolve_manufacturer_domain("Another Never Before Seen Manufacturer")
 
     assert result == "example-good-domain.test"
-    assert discoverer.domain_cache["Another Never Before Seen Manufacturer"] == "example-good-domain.test"
+    assert discoverer.profiles.get_domain("Another Never Before Seen Manufacturer") == "example-good-domain.test"
 
 
 def test_layer_4_manufacturer_name_aliases_resolve_to_trusted_domain():
@@ -236,6 +237,140 @@ def test_layer_4_manufacturer_name_aliases_resolve_to_trusted_domain():
     assert discoverer.resolve_manufacturer_domain("Sat Prod") == "satco.com"
     assert discoverer.resolve_manufacturer_domain("Phillips Lighting") == "lighting.philips.com"
     assert discoverer.resolve_manufacturer_domain("Festool USA") == "festoolusa.com"
+
+
+def test_layer_4_company_profile_store_creation_alias_lookup_and_persistence(tmp_path):
+    """CompanyProfileStore is the single consolidated record of what L4 knows about
+    a manufacturer: creation, alias resolution to the same profile, and a disk
+    round-trip (a fresh store instance pointed at the same cache file sees what a
+    prior instance wrote)."""
+    from unihap.layers.l4_discovery.company_profile import CompanyProfileStore
+
+    cache_file = tmp_path / "company_profiles.json"
+    store = CompanyProfileStore(
+        cache_file=cache_file,
+        trusted_domains={"Kohler": "kohler.com"},
+        name_aliases={"Kohler Co": "Kohler"},
+    )
+
+    assert store.get_domain("Kohler") == "kohler.com"
+    assert store.get_domain("Kohler Co") == "kohler.com"
+    assert store.has("Kohler") and store.has("Kohler Co")
+    assert not store.has("Never Seen Manufacturer")
+
+    profile = store.set_domain("Acme Corp", "acme.com", method="wikidata")
+    assert profile.canonical_name == "Acme Corp"
+    assert profile.verification_method == "wikidata"
+    assert profile.verified_at is not None
+
+    # A fresh store instance pointed at the same file picks up what was persisted.
+    reloaded = CompanyProfileStore(cache_file=cache_file, trusted_domains={}, name_aliases={})
+    assert reloaded.get_domain("Acme Corp") == "acme.com"
+    assert reloaded.get("Acme Corp").verification_method == "wikidata"
+
+
+def test_layer_4_company_profile_url_pattern_extraction_and_guessing():
+    """A learned URL pattern is inferred from one verified product URL by locating
+    the MPN in the path and dropping the trailing product-slug segment, then can be
+    re-instantiated with a different MPN to build (unverified) candidate URLs."""
+    from unihap.layers.l4_discovery.company_profile import build_url_from_pattern, extract_url_pattern
+
+    assert (
+        extract_url_pattern("kohler.com", "https://www.kohler.com/product/K-596-CP/kitchen-sink-faucet", "K-596-CP")
+        == "/product/{mpn}"
+    )
+    # Wrong domain - not this company's URL, no pattern inferred.
+    assert extract_url_pattern("kohler.com", "https://otherbrand.com/product/K-596-CP", "K-596-CP") is None
+    # MPN doesn't appear anywhere in the path (e.g. an internal SKU-based URL).
+    assert extract_url_pattern("kohler.com", "https://www.kohler.com/catalog/faucets", "K-596-CP") is None
+
+    assert build_url_from_pattern("kohler.com", "/product/{mpn}", "K-999-XY") == [
+        "https://kohler.com/product/K-999-XY",
+        "https://www.kohler.com/product/K-999-XY",
+    ]
+    assert build_url_from_pattern("kohler.com", None, "K-999-XY") == []
+
+
+def test_layer_4_second_row_same_or_aliased_manufacturer_skips_domain_discovery(monkeypatch):
+    """Verification scenario from the task: the first row for a new manufacturer
+    runs full discovery and creates a profile; a second row for the same
+    manufacturer (or a known alias) must skip Wikidata/Firecrawl domain discovery
+    entirely by hitting the profile store instead."""
+    discoverer = SourceDiscoverer()
+    monkeypatch.setattr(discoverer.profiles, "save", lambda: None)
+
+    calls = {"wikidata": 0, "firecrawl": 0}
+
+    def fake_wikidata(m):
+        calls["wikidata"] += 1
+        return "example-newco.test"
+
+    def fake_firecrawl(m):
+        calls["firecrawl"] += 1
+        return None
+
+    monkeypatch.setattr(discoverer, "_resolve_via_wikidata", fake_wikidata)
+    monkeypatch.setattr(discoverer, "_resolve_via_firecrawl_search", fake_firecrawl)
+    monkeypatch.setattr(discoverer, "_validate_dns_resolution", lambda d: True)
+    monkeypatch.setattr(discoverer, "_domain_is_live", lambda d: True)
+
+    domain1 = discoverer.resolve_manufacturer_domain("New Co")
+    assert domain1 == "example-newco.test"
+    assert calls["wikidata"] == 1
+    assert discoverer.profiles.get("New Co").verification_method == "wikidata"
+
+    domain2 = discoverer.resolve_manufacturer_domain("New Co")
+    assert domain2 == "example-newco.test"
+    assert calls["wikidata"] == 1
+    assert calls["firecrawl"] == 0
+
+    # A known trusted-table alias must also skip discovery entirely (no network
+    # resolution call at all, not even a cache-hit "attempt").
+    alias_calls = {"wikidata": 0}
+
+    def fake_wikidata_for_alias(m):
+        alias_calls["wikidata"] += 1
+        return "example-wrong.test"
+
+    monkeypatch.setattr(discoverer, "_resolve_via_wikidata", fake_wikidata_for_alias)
+    assert discoverer.resolve_manufacturer_domain("Satco Products") == "satco.com"
+    assert alias_calls["wikidata"] == 0
+
+
+def test_layer_4_find_product_url_uses_learned_pattern_for_new_product(monkeypatch):
+    """A second, different product from an already-known company must get its own
+    correctly-verified URL from the learned pattern - the guess is re-instantiated
+    per-MPN, not the old product's URL reused verbatim."""
+    discoverer = SourceDiscoverer()
+    monkeypatch.setattr(discoverer.profiles, "save", lambda: None)
+    monkeypatch.setattr(discoverer, "resolve_manufacturer_domain", lambda m: "kohler.com")
+
+    discoverer.profiles.record_url_pattern(
+        "Kohler", "kohler.com", "https://www.kohler.com/product/K-596-CP/kitchen-sink-faucet", "K-596-CP"
+    )
+
+    live_urls = {"https://www.kohler.com/product/K-777-ZZ"}
+    monkeypatch.setattr(discoverer, "_url_is_live", lambda url: url in live_urls)
+
+    assert discoverer.find_product_url("Kohler", "K-777-ZZ") == "https://www.kohler.com/product/K-777-ZZ"
+
+
+def test_layer_4_find_product_url_falls_back_when_pattern_guess_not_live(monkeypatch):
+    """If the pattern-based guess doesn't verify live, find_product_url must not
+    return it - never trust a candidate just because it came from a learned
+    pattern. Here it falls through to abstaining (no Firecrawl key configured),
+    proving the guess alone was not enough."""
+    discoverer = SourceDiscoverer()
+    monkeypatch.setattr(discoverer.profiles, "save", lambda: None)
+    monkeypatch.setattr(discoverer, "resolve_manufacturer_domain", lambda m: "kohler.com")
+    monkeypatch.setattr(settings, "firecrawl_api_key", None)
+
+    discoverer.profiles.record_url_pattern(
+        "Kohler", "kohler.com", "https://www.kohler.com/product/K-596-CP/kitchen-sink-faucet", "K-596-CP"
+    )
+    monkeypatch.setattr(discoverer, "_url_is_live", lambda url: False)
+
+    assert discoverer.find_product_url("Kohler", "K-999-XY") is None
 
 
 @pytest.mark.real_network

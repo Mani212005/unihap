@@ -166,9 +166,19 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   (Wikidata always; Firecrawl only if `settings.firecrawl_api_key` is set) - the test suite is
   slower and non-zero-cost with a real Firecrawl key in `.env`, and CI (no key) skips the
   Firecrawl calls but still pays real Wikidata latency per unique manufacturer.
-  `data/cache/manufacturer_domains.json` is a gitignored on-disk cache of *verified* domains
-  only; if it ever gets seeded with a guessed/poisoned entry from a pre-fix run, delete that entry
-  (stale contaminated cache entries bypass re-verification since a cache hit returns immediately).
+  `SourceDiscoverer.profiles` (a `CompanyProfileStore`, `layers/l4_discovery/company_profile.py`)
+  is the single consolidated per-manufacturer record - canonical name, aliases, verified domain
+  (with method/timestamp), and a learned product-URL path pattern - persisted to the gitignored
+  `data/cache/company_profiles.json`; there is no separate `domain_cache` dict to drift out of
+  sync with it. If it ever gets seeded with a guessed/poisoned domain from a pre-fix run, delete
+  that entry (stale contaminated cache entries bypass re-verification since a cache hit returns
+  immediately). `SourceDiscoverer.find_product_url` tries a company's learned pattern first (built
+  via `company_profile.build_url_from_pattern` from a past successful fetch's URL shape, e.g.
+  `/product/{mpn}`, and *always* re-verified live for the new MPN before use - a pattern hit is
+  never trusted unverified) before falling back to a fresh Firecrawl search; a successful Firecrawl
+  hit gets its URL shape learned via `company_profile.extract_url_pattern` for next time. This
+  saves redundant *domain/URL-pattern discovery* for an already-known company, not per-product
+  scraping - a new product still needs its own page fetched since specs differ per product.
 - `SheetsSyncManager` (`core/sheets_sync.py`) is a known demo stub, not a real Sheets/Excel
   integration - see the open captain decision `unihap-deep-audit-decision-sheets-sync-real-
   implementation`. Do not extend it into a real integration without that decision being resolved.

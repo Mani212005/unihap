@@ -4,18 +4,21 @@ FILE: src/unihap/layers/l4_discovery/discovery.py
 MODULE: Layer 4 — Source Discovery & Official Domain Resolution
 PURPOSE:
     Resolves official manufacturer root domains (using live Wikidata REST API,
-    live Firecrawl search, and local cache) and discovers official product spec
-    sheet URLs (via live Firecrawl API search scoped to the resolved domain).
-    Every domain or URL returned is either drawn from the hardcoded trusted table
-    or independently verified with a real HTTP request before being handed back -
-    a candidate that cannot be verified is dropped (returns None) rather than
-    guessed, since a fabricated value is worse than an empty one.
+    live Firecrawl search, and a persisted CompanyProfileStore - see
+    `company_profile.py`) and discovers official product spec sheet URLs (via a
+    learned per-company URL pattern first, falling back to live Firecrawl API
+    search scoped to the resolved domain). Every domain or URL returned is
+    either drawn from the hardcoded trusted table or independently verified
+    with a real HTTP request before being handed back - a candidate that
+    cannot be verified is dropped (returns None) rather than guessed, since a
+    fabricated value is worse than an empty one.
     Enforces a strict domain blocklist against third-party distributors and marketplaces
     to guarantee zero third-party data contamination.
 
 CLASSES:
-    - SourceDiscoverer: Manages domain caches, live Wikidata/Firecrawl resolution,
-      HTTP liveness verification, and official URL formulation.
+    - SourceDiscoverer: Resolves manufacturer domains/product URLs against a
+      `CompanyProfileStore`, using live Wikidata/Firecrawl resolution and HTTP
+      liveness verification for anything not already known.
 
 FUNCTIONS / METHODS:
     - SourceDiscoverer.resolve_manufacturer_domain(manufacturer: str) -> Optional[str]:
@@ -32,7 +35,6 @@ OUTPUT:
 ==============================================================================
 """
 
-import json
 import socket
 import urllib.parse
 from functools import lru_cache
@@ -44,6 +46,7 @@ from unihap.config import DATA_DIR, settings
 from unihap.core.firecrawl_limiter import firecrawl_rate_limiter
 from unihap.core.logging import logger
 from unihap.core.rate_limit_errors import is_rate_limit_error
+from unihap.layers.l4_discovery.company_profile import CompanyProfileStore
 
 BLOCKLISTED_DOMAINS = {
     "amazon.com",
@@ -157,29 +160,12 @@ class SourceDiscoverer:
     """Discovers and verifies official manufacturer product URLs using Wikidata, Firecrawl, and live HTTP checks."""
 
     def __init__(self):
-        self.cache_file = DATA_DIR / "cache" / "manufacturer_domains.json"
-        self.domain_cache: Dict[str, str] = dict(KNOWN_MANUFACTURER_DOMAINS)
+        self.profiles = CompanyProfileStore(
+            cache_file=DATA_DIR / "cache" / "company_profiles.json",
+            trusted_domains=KNOWN_MANUFACTURER_DOMAINS,
+            name_aliases=MANUFACTURER_NAME_ALIASES,
+        )
         self._mem_resolution_cache: Dict[str, Optional[str]] = {}
-        self._load_cache()
-
-    def _load_cache(self):
-        """Loads cached domain resolutions from disk."""
-        if self.cache_file.exists():
-            try:
-                with open(self.cache_file, "r", encoding="utf-8") as f:
-                    cached = json.load(f)
-                    self.domain_cache.update(cached)
-            except Exception as e:
-                logger.warning(f"[L4 Discovery] Failed to load domain cache: {e}")
-
-    def _save_cache(self):
-        """Persists domain resolutions to disk."""
-        self.cache_file.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            with open(self.cache_file, "w", encoding="utf-8") as f:
-                json.dump(self.domain_cache, f, indent=2)
-        except Exception as e:
-            logger.warning(f"[L4 Discovery] Failed to save domain cache: {e}")
 
     @staticmethod
     def _is_blocklisted(url_or_domain: str) -> bool:
@@ -219,7 +205,9 @@ class SourceDiscoverer:
                     logger.debug(f"[L4 Discovery] Certificate hostname mismatch for '{url}' - not the real site: {e}")
                     return False
                 if verify_ssl and ("SSL" in err_str or "certificate" in err_str.lower()):
-                    logger.debug(f"[L4 Discovery] SSL verification failed for '{url}', retrying with unverified SSL: {e}")
+                    logger.debug(
+                        f"[L4 Discovery] SSL verification failed for '{url}', retrying with unverified SSL: {e}"
+                    )
                     continue
                 logger.debug(f"[L4 Discovery] Liveness check failed for '{url}': {e}")
                 return False
@@ -245,8 +233,7 @@ class SourceDiscoverer:
                     return None
                 entity_id = search_results[0].get("id")
                 ent_url = (
-                    "https://www.wikidata.org/w/api.php?action=wbgetentities"
-                    f"&ids={entity_id}&props=claims&format=json"
+                    f"https://www.wikidata.org/w/api.php?action=wbgetentities&ids={entity_id}&props=claims&format=json"
                 )
                 ent_resp = client.get(ent_url, headers=headers)
                 if ent_resp.status_code != 200:
@@ -306,41 +293,54 @@ class SourceDiscoverer:
         if not manufacturer or manufacturer == "UNRESOLVED_MANUFACTURER":
             return None
 
-        manufacturer = MANUFACTURER_NAME_ALIASES.get(manufacturer, manufacturer)
+        canonical = self.profiles.resolve_name(manufacturer)
 
-        if manufacturer in self._mem_resolution_cache:
-            return self._mem_resolution_cache[manufacturer]
+        if canonical in self._mem_resolution_cache:
+            return self._mem_resolution_cache[canonical]
 
-        if manufacturer in self.domain_cache:
-            cached_domain = self.domain_cache[manufacturer]
+        cached_domain = self.profiles.get_domain(canonical)
+        if cached_domain:
             if self._validate_dns_resolution(cached_domain):
-                self._mem_resolution_cache[manufacturer] = cached_domain
+                self._mem_resolution_cache[canonical] = cached_domain
                 return cached_domain
             else:
-                logger.warning(f"[L4 Discovery] Evicting DNS-failing cached domain for '{manufacturer}': {cached_domain}")
-                del self.domain_cache[manufacturer]
+                logger.warning(f"[L4 Discovery] Evicting DNS-failing cached domain for '{canonical}': {cached_domain}")
+                self.profiles.remove(canonical)
 
-        domain = self._resolve_via_wikidata(manufacturer) or self._resolve_via_firecrawl_search(manufacturer)
+        domain = self._resolve_via_wikidata(canonical)
+        method = "wikidata"
+        if not domain:
+            domain = self._resolve_via_firecrawl_search(canonical)
+            method = "firecrawl_search"
         if not domain or not self._validate_dns_resolution(domain) or not self._domain_is_live(domain):
-            self._mem_resolution_cache[manufacturer] = None
+            self._mem_resolution_cache[canonical] = None
             return None
 
-        self._mem_resolution_cache[manufacturer] = domain
-        self.domain_cache[manufacturer] = domain
-        self._save_cache()
+        self._mem_resolution_cache[canonical] = domain
+        self.profiles.set_domain(canonical, domain, method)
         return domain
 
     def find_product_url(self, manufacturer: str, mpn: str) -> Optional[str]:
         """
-        Discovers official product URL using Firecrawl API scoped to the manufacturer domain.
-        Applies strict domain blocklist validation and a live HTTP check. Returns None
-        rather than a guessed `/product/{mpn}` URL when nothing can be verified.
+        Discovers an official product URL - first by trying this company's learned
+        URL pattern (if one exists), falling back to a live Firecrawl search scoped
+        to the manufacturer domain. Applies strict domain blocklist validation and a
+        live HTTP check either way. Returns None rather than a guessed
+        `/product/{mpn}` URL when nothing can be verified.
         """
         domain = self.resolve_manufacturer_domain(manufacturer)
         if not domain or self._is_blocklisted(domain):
             if domain:
                 logger.warning(f"[L4 Discovery] Rejected blocklisted domain: {domain}")
             return None
+
+        canonical = self.profiles.resolve_name(manufacturer)
+        for candidate_url in self.profiles.guess_product_url(canonical, mpn):
+            if self._url_is_live(candidate_url):
+                logger.info(
+                    f"[L4 Discovery] Learned URL pattern for '{canonical}' verified live for '{mpn}': {candidate_url}"
+                )
+                return candidate_url
 
         if not settings.firecrawl_api_key:
             return None
@@ -357,6 +357,7 @@ class SourceDiscoverer:
                 found_url = getattr(candidate, "url", None)
                 if found_url and domain in found_url and self._url_is_live(found_url):
                     logger.info(f"[L4 Discovery] Firecrawl discovered official URL: {found_url}")
+                    self.profiles.record_url_pattern(canonical, domain, found_url, mpn)
                     return found_url
         except Exception as e:
             if is_rate_limit_error(e):
