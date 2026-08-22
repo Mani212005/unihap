@@ -664,12 +664,33 @@ class UniHAPMCPServer:
             # (report.md P1-A) - a real JSON-RPC client matches responses to pending
             # requests by id, so a lost id manifests as a hung/leaked request on error.
             req_id = None
+            is_notification = False
             try:
                 request = json.loads(line)
+                # A JSON-RPC 2.0 Notification never carries an "id" key at all (not
+                # `id: null`); the server MUST NOT reply to one. Every MCP client sends
+                # `notifications/initialized` (and possibly other `notifications/*`)
+                # right after `initialize` with no "id" key. Keying off key-*absence*
+                # (not `.get("id") is None`) is the spec-correct check, since a genuine
+                # request could in principle use `id: null`.
+                is_notification = "id" not in request
                 req_id = request.get("id")
                 method = request.get("method")
 
-                if method == "tools/list":
+                if is_notification:
+                    # No response is ever written for a notification, per spec - not even
+                    # an error. This is what was breaking Claude Desktop: replying with
+                    # `{"id": null, "error": ...}` to `notifications/initialized` produced
+                    # an invalid JSON-RPC response shape.
+                    continue
+
+                if method == "ping":
+                    response = {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {},
+                    }
+                elif method == "tools/list":
                     response = {
                         "jsonrpc": "2.0",
                         "id": req_id,
