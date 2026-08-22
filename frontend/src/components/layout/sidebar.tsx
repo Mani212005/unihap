@@ -30,6 +30,24 @@ function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean;
   );
 }
 
+interface NavSegment {
+  group?: string;
+  items: NavItem[];
+}
+
+function segmentByGroup(items: NavItem[]): NavSegment[] {
+  const segments: NavSegment[] = [];
+  for (const item of items) {
+    const last = segments[segments.length - 1];
+    if (last && last.group === item.group) {
+      last.items.push(item);
+    } else {
+      segments.push({ group: item.group, items: [item] });
+    }
+  }
+  return segments;
+}
+
 function NavGroups({ pathname, onNavigate }: { pathname: string | null; onNavigate?: () => void }) {
   const { isAdmin } = useRole();
   const isActive = (href: string) => pathname === href || Boolean(pathname?.startsWith(`${href}/`));
@@ -48,9 +66,22 @@ function NavGroups({ pathname, onNavigate }: { pathname: string | null; onNaviga
             <ShieldCheck size={12} />
             Admin
           </div>
-          {ADMIN_NAV_ITEMS.map((item) => (
-            <NavLink key={item.href} item={item} active={isActive(item.href)} onNavigate={onNavigate} />
-          ))}
+          {segmentByGroup(ADMIN_NAV_ITEMS).map((segment) =>
+            segment.group ? (
+              <div key={segment.group} className="flex flex-col gap-1 pt-1">
+                <div className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-text-faint/70">
+                  {segment.group}
+                </div>
+                {segment.items.map((item) => (
+                  <NavLink key={item.href} item={item} active={isActive(item.href)} onNavigate={onNavigate} />
+                ))}
+              </div>
+            ) : (
+              segment.items.map((item) => (
+                <NavLink key={item.href} item={item} active={isActive(item.href)} onNavigate={onNavigate} />
+              ))
+            ),
+          )}
         </div>
       )}
     </nav>
