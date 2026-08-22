@@ -281,6 +281,7 @@ export const catalogSourceKeys = {
 };
 
 export const deliveryPreviewKeys = {
+  all: ["catalog", "export-preview"] as const,
   page: (params: { page: number; limit: number }) => ["catalog", "export-preview", params] as const,
 };
 

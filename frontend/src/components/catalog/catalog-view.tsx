@@ -125,6 +125,7 @@ export function CatalogView() {
                 onToggleAll={toggleAll}
                 revealKey={`${params.page}-${params.limit}-${params.status}-${params.search}-${params.sort}`}
                 visibleColumns={visibleSet}
+                processingFailed={catalogSource.data?.processing_failed ?? false}
               />
               <Pagination
                 page={query.data.page}

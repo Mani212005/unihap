@@ -66,6 +66,10 @@ def test_add_category_then_new_catalog_row_classifies_into_it(client):
         files={"file": ("pellet_grills.csv", io.BytesIO(csv_bytes), "text/csv")},
     )
     assert r.status_code == 200
+    # Upload now returns as soon as the file is parsed, before the background
+    # pipeline run has classified anything - wait for it to settle before checking
+    # the classification result.
+    assert client.app.state.store.wait_until_idle(timeout=30.0)
 
     products = client.get("/api/v1/products?limit=10").json()
     assert products["total"] == 1
@@ -157,5 +161,6 @@ def test_reset_taxonomy_restores_default_classification(client):
         files={"file": ("pellet_grills.csv", io.BytesIO(csv_bytes), "text/csv")},
     )
     assert r.status_code == 200
+    assert client.app.state.store.wait_until_idle(timeout=30.0)
     product = client.get("/api/v1/products?limit=10").json()["items"][0]
     assert product["fine_category"] != "Pellet Grills"

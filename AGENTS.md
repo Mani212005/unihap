@@ -33,6 +33,30 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   The frontend's Catalog page gates this behind a confirmation dialog (destructive, unlike
   upload/reset which replace in place) and, once confirmed, falls through to the same
   `NoCatalogEmptyState` a fresh app start renders.
+- `ProductStore.reload()` (triggered by `/catalog/upload`, `/catalog/reset`, or `ProductStore.__init__`'s
+  `catalog_file` arg) is two-phase and asynchronous, not a single blocking call: Phase 1 (synchronous,
+  fast) parses the file via `CatalogIngestor.parse_file()` and populates `_records` with placeholder
+  `EnrichedProductRecord`s (`ProductStore._build_placeholder()`) carrying only the raw ingested fields
+  (mpn/brand/manufacturer/description) and `overall_status=StatusTag.PENDING` - everything pipeline-
+  derived stays blank. The endpoint returns immediately at this point. Phase 2 runs in a background
+  thread (`ProductStore._start_background_run()`), calling `UniHAPPipeline.run_records()` (the
+  batch/network-bound core `run()` now delegates to, added so Phase 2 doesn't have to re-parse the
+  file Phase 1 already parsed) and atomically swapping the enriched `PipelineResult.records` in under
+  `ProductStore._lock` when it finishes. `is_processing`/`processing_completed`/`processing_total`/
+  `processing_failed`/`processing_error` (on the store and mirrored onto `CatalogSourceInfo`) are how
+  `GET /api/v1/catalog/source` reports progress - the frontend polls this while `is_processing` is true
+  (`useCatalogSourceQuery`'s `refetchInterval`) and shows `components/common/processing-status-
+  banner.tsx` (mounted once in `PageShell`, so it's visible on every page) rather than a blank/broken-
+  looking page. `ProductStore._generation` is bumped on every `reload()`/`clear()`; a background run
+  captures its generation at start and discards its results if a newer `reload()`/`clear()` superseded
+  it before it finished, so two overlapping uploads (or an upload racing a clear) can't have the older
+  one's stale results clobber the newer state - see `tests/test_store_async_processing.py` for the
+  concurrency proof. Do not reintroduce a single-phase blocking `reload()` "for simplicity" - a
+  cold-cache upload against real (rate-limited) L4/L5 network calls can take minutes, and the whole
+  point of this design is that `/catalog/upload` returns fast regardless. `wait_until_idle()` blocks
+  until any in-flight background run settles (success or failure) - it's not used by the API itself,
+  only by tests and `tests/conftest.py`'s `client` fixture (which needs the fixture's initial catalog
+  load to have actually finished before the test body assumes a fully-processed store).
 - Frontend/backend field-naming mismatches (frontend `id`/`sku`/`brand`/`classpath`/`department` vs.
   backend `row_id`/`mpn`/`canonical_brand`/nested `classification`) are reconciled only in
   `src/unihap/api/routers/products.py`'s `_to_summary`/`_to_detail` - never by renaming the frontend's

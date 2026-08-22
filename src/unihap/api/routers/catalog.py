@@ -32,18 +32,27 @@ def _get_store(request: Request) -> ProductStore:
 
 
 def _to_source_info(store: ProductStore) -> schemas.CatalogSourceInfo:
-    if not store.is_loaded or store.catalog_file is None or store.last_result is None:
+    if not store.is_loaded or store.catalog_file is None:
         return schemas.CatalogSourceInfo(loaded=False)
+    result = store.last_result
     return schemas.CatalogSourceInfo(
         loaded=True,
         filename=store.catalog_file.name,
         is_bundled_sample=store.catalog_file.resolve() == DEFAULT_CATALOG_PATH.resolve(),
         loaded_at=store.loaded_at,
-        total_processed=store.last_result.total_processed,
-        auto_approved_count=store.last_result.auto_approved_count,
-        needs_review_count=store.last_result.needs_review_count,
-        rejected_count=store.last_result.rejected_count,
-        execution_time_seconds=store.last_result.execution_time_seconds,
+        is_processing=store.is_processing,
+        processing_completed=store.processing_completed,
+        processing_total=store.processing_total,
+        processing_failed=store.processing_failed,
+        processing_error=store.processing_error,
+        # `result` is still None while the background pipeline run is in flight
+        # (Phase 1 has only populated placeholder records so far) - these stay at
+        # their zero defaults until Phase 2 finishes and swaps in the real counts.
+        total_processed=result.total_processed if result else 0,
+        auto_approved_count=result.auto_approved_count if result else 0,
+        needs_review_count=result.needs_review_count if result else 0,
+        rejected_count=result.rejected_count if result else 0,
+        execution_time_seconds=result.execution_time_seconds if result else 0.0,
     )
 
 
@@ -57,7 +66,14 @@ def reset_to_sample(request: Request) -> schemas.CatalogSourceInfo:
     if not DEFAULT_CATALOG_PATH.exists():
         raise HTTPException(status_code=404, detail="Bundled sample catalog is not available on this server")
     store = _get_store(request)
-    store.reload(DEFAULT_CATALOG_PATH)
+    try:
+        store.reload(DEFAULT_CATALOG_PATH)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to process bundled sample catalog: {e}") from e
+    # `reload` only blocks on parsing (fast) - the real 12-layer pipeline run now
+    # happens in a background thread, so this response reflects the "processing"
+    # state, not the finished result. The frontend polls `GET /catalog/source` for
+    # completion, same as after an upload.
     return _to_source_info(store)
 
 
@@ -91,6 +107,10 @@ async def upload_catalog(request: Request, file: UploadFile = File(...)) -> sche
         tmp_path = Path(tmp.name)
 
     try:
+        # `reload` only blocks on parsing the file (fast); it returns before the
+        # real pipeline run finishes, so the temp file is safe to delete right
+        # after - `reload` already parsed it into `raw_records` in memory, and the
+        # background pipeline run works from those, never re-reading the path.
         store.reload(tmp_path)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to process uploaded catalog: {e}") from e

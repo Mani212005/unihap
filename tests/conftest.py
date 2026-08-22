@@ -98,4 +98,10 @@ def pipeline(tmp_path):
 @pytest.fixture
 def client(pipeline, taxonomy_store):
     app = create_app(catalog_file=SAMPLE_CATALOG, pipeline=pipeline, taxonomy_store=taxonomy_store)
+    # `ProductStore.reload` (triggered by `catalog_file=SAMPLE_CATALOG` above) now
+    # only blocks on parsing; the pipeline run itself happens in a background
+    # thread. Every existing test in this suite assumes the 4-record sample catalog
+    # is already fully processed by the time it runs, so wait for that initial load
+    # to settle here rather than rewriting every test to poll `/catalog/source`.
+    assert app.state.store.wait_until_idle(timeout=30.0), "initial sample catalog load did not finish in time"
     return TestClient(app)
