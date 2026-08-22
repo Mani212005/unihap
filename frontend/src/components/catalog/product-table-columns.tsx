@@ -20,7 +20,7 @@ interface BuildColumnsArgs {
 }
 
 function textCell(value: string | null) {
-  return <span className="text-sm text-text-muted">{value || "—"}</span>;
+  return <span className="text-sm text-text-muted">{value || "-"}</span>;
 }
 
 /** Shown in place of a pipeline-derived column's real value on a "pending" row

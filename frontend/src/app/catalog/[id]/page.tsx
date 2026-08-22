@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const { id } = await params;
   try {
     const product = await api.getProduct(id);
-    return { title: product.name, description: `${product.sku} — ${product.classpath}` };
+    return { title: product.name, description: `${product.sku} - ${product.classpath}` };
   } catch {
     return { title: "Record not found" };
   }

@@ -29,7 +29,7 @@ from unihap.core.syndication import ChannelSyndicator
 from unihap.layers.l3_knowledge_graph.graph import TaxonomyGraph
 from unihap.pipeline import UniHAPPipeline
 
-st.set_page_config(page_title="UniHAP — Enterprise Catalog Intelligence", page_icon="⚡", layout="wide")
+st.set_page_config(page_title="UniHAP - Enterprise Catalog Intelligence", page_icon="⚡", layout="wide")
 
 # Custom CSS for clean aesthetics, citation badges, and graph views
 st.markdown(
@@ -91,7 +91,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.title("⚡ UniHAP — Product Intelligence & Knowledge Graph Engine")
+st.title("⚡ UniHAP - Product Intelligence & Knowledge Graph Engine")
 st.caption("10x Enterprise Scale (1.5M/mo), Omnichannel Syndication, Schema.org Compliance & MCP QA Auditing")
 
 # Sidebar Controls
@@ -242,7 +242,7 @@ with tab1:
                 "Select Record to Inspect Detail & Provenance:",
                 [r.row_id for r in filtered_records],
                 format_func=lambda rid: (
-                    f"Row {rid} — {[r.mpn for r in filtered_records if r.row_id == rid][0]} ({[r.canonical_manufacturer for r in filtered_records if r.row_id == rid][0]})"
+                    f"Row {rid} - {[r.mpn for r in filtered_records if r.row_id == rid][0]} ({[r.canonical_manufacturer for r in filtered_records if r.row_id == rid][0]})"
                 ),
             )
 
@@ -317,7 +317,7 @@ with tab1:
                         s_domain = s_url.split("/")[2] if "://" in s_url else s_url
                         st.markdown(
                             f"<div class='citation-card'>"
-                            f"<strong>[{idx}] {target_rec.canonical_manufacturer} Verified Spec Sheet</strong> — "
+                            f"<strong>[{idx}] {target_rec.canonical_manufacturer} Verified Spec Sheet</strong> - "
                             f"<a href='{s_url}' target='_blank'><code>{s_url}</code></a><br/>"
                             f"<small style='color: #5f6368;'>Retrieved via UniHAP Layer 4 Discovery & Layer 5 Document Intelligence • Domain: {s_domain}</small>"
                             f"</div>",
@@ -580,7 +580,7 @@ with tab4:
         1. Open your target Google Sheet.
         2. Go to **Extensions** ➔ **Apps Script**.
         3. Delete any boilerplate, paste the script below, and click **Save** (💾).
-        4. Reload your Google Sheet — a new menu **⚡ UniHAP Catalog** will appear! Click **'🔄 Sync Live 252-Col Catalog'** to auto-fill.
+        4. Reload your Google Sheet - a new menu **⚡ UniHAP Catalog** will appear! Click **'🔄 Sync Live 252-Col Catalog'** to auto-fill.
         """)
         apps_script_code = sync_mgr.generate_google_apps_script(api_key=active_key)
         st.code(apps_script_code, language="javascript")
@@ -618,7 +618,7 @@ with tab5:
             "Select Product to Syndicate:",
             [r.mpn for r in all_recs[:100]],
             format_func=lambda m: (
-                f"{m} — {[r.canonical_manufacturer for r in all_recs if r.mpn == m][0]} ({[r.descriptions.invoice_caps for r in all_recs if r.mpn == m][0]})"
+                f"{m} - {[r.canonical_manufacturer for r in all_recs if r.mpn == m][0]} ({[r.descriptions.invoice_caps for r in all_recs if r.mpn == m][0]})"
             ),
         )
         selected_rec = next(r for r in all_recs if r.mpn == target_mpn)

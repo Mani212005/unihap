@@ -54,12 +54,12 @@ export function MetricsSection() {
           <h2 className="text-[32px] font-bold leading-tight text-text-primary sm:text-[42px]">
             The catalog, live right now
           </h2>
-          <p className="mt-3 text-base text-text-muted">Pulled straight from the pipeline — no sampling, no delay.</p>
+          <p className="mt-3 text-base text-text-muted">Pulled straight from the pipeline - no sampling, no delay.</p>
         </div>
 
         {isError ? (
           <p className="rounded-2xl border border-status-rejected/25 bg-status-rejected-bg px-6 py-10 text-center text-sm text-status-rejected-text">
-            Metrics unavailable — start the backend to see live numbers.
+            Metrics unavailable - start the backend to see live numbers.
           </p>
         ) : isLoading || !data ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">

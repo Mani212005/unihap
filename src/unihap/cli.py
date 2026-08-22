@@ -45,7 +45,7 @@ from unihap.core.logging import console
 from unihap.pipeline import UniHAPPipeline
 
 app = typer.Typer(
-    name="unihap", help="UniHAP — Enterprise Product Intelligence & Attribute Enrichment Pipeline", add_completion=False
+    name="unihap", help="UniHAP - Enterprise Product Intelligence & Attribute Enrichment Pipeline", add_completion=False
 )
 # Reuses the single stderr-bound Console already established in core/logging.py, rather
 # than a second, unguarded stdout-bound instance. commit 6e5eae4 fixed exactly this bug
@@ -115,7 +115,7 @@ def benchmark(
     ),
 ):
     """Evaluate pipeline precision and schema parity against ground-truth delivery data."""
-    console.print(Panel.fit("[bold cyan]UniHAP Layer 12 — Ground-Truth Benchmark Evaluator[/bold cyan]"))
+    console.print(Panel.fit("[bold cyan]UniHAP Layer 12 - Ground-Truth Benchmark Evaluator[/bold cyan]"))
 
     if not input_file.exists():
         console.print(f"[red]Error: Input file '{input_file}' not found.[/red]")
@@ -182,7 +182,7 @@ def inspect(
         raise typer.Exit(code=1)
 
     rec = matching[0]
-    console.print(Panel.fit(f"[bold cyan]Product Deep Inspector — MPN: {rec.mpn}[/bold cyan]"))
+    console.print(Panel.fit(f"[bold cyan]Product Deep Inspector - MPN: {rec.mpn}[/bold cyan]"))
     console.print(f"[bold]Canonical Manufacturer:[/bold] {rec.canonical_manufacturer}")
     console.print(f"[bold]Classpath:[/bold] {rec.classification.full_path if rec.classification else 'N/A'}")
     console.print(f"[bold]Spec Source URL:[/bold] {rec.spec_source_url}")
@@ -231,7 +231,7 @@ def graph(
     from unihap.layers.l3_knowledge_graph.neo4j_exporter import Neo4jExporter
 
     exporter = Neo4jExporter()
-    console.print(Panel.fit("[bold cyan]UniHAP Layer 3 — Neo4j Knowledge Graph Exporter[/bold cyan]"))
+    console.print(Panel.fit("[bold cyan]UniHAP Layer 3 - Neo4j Knowledge Graph Exporter[/bold cyan]"))
 
     exporter.generate_cypher_script(export_path)
     console.print(f"[green]Successfully exported Cypher script to: {export_path}[/green]")
@@ -297,7 +297,7 @@ def api(
 
     console.print(
         Panel.fit(
-            f"[bold cyan]UniHAP REST API — HITL Review Backend[/bold cyan]\n"
+            f"[bold cyan]UniHAP REST API - HITL Review Backend[/bold cyan]\n"
             f"[dim]Catalog: {catalog if catalog else 'none loaded - upload a dataset from the UI'}[/dim]\n"
             f"[dim]Listening on http://{host}:{port}[/dim]"
         )
@@ -374,7 +374,7 @@ def schema_org(
 
     rec = matching[0]
     jsonld_str = SchemaOrgExporter.to_jsonld_string(rec)
-    console.print(Panel.fit(f"[bold cyan]Schema.org Product JSON-LD — MPN: {rec.mpn}[/bold cyan]"))
+    console.print(Panel.fit(f"[bold cyan]Schema.org Product JSON-LD - MPN: {rec.mpn}[/bold cyan]"))
     console.print(jsonld_str)
 
 
@@ -448,7 +448,7 @@ def syndicate(
     rec = matching[0]
     ch = channel.lower().strip()
     console.print(
-        Panel.fit(f"[bold cyan]Omnichannel Content Syndication — Channel: {ch.upper()} | MPN: {rec.mpn}[/bold cyan]")
+        Panel.fit(f"[bold cyan]Omnichannel Content Syndication - Channel: {ch.upper()} | MPN: {rec.mpn}[/bold cyan]")
     )
 
     if ch in ("amazon", "amz"):

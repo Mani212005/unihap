@@ -63,7 +63,7 @@ export function BenchmarkView() {
                 <p className="text-sm text-status-pending-text">
                   Only <strong>{data.matched_evaluated_rows}</strong> of {data.ground_truth_total_rows} ground-truth
                   rows matched an MPN in the currently loaded catalog. Every percentage below is computed across just
-                  those matched rows — treat this as a small, directional sample, not a statistically robust score.
+                  those matched rows - treat this as a small, directional sample, not a statistically robust score.
                 </p>
               </div>
             </ScrollReveal>
