@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
     ollama_model: str = Field(default="gemma3:4b", alias="OLLAMA_MODEL")
 
+    # `unihap mcp`'s default target: the real `unihap api` REST server it proxies tool
+    # calls to, rather than running its own disconnected pipeline (see mcp/server.py).
+    unihap_api_url: str = Field(default="http://localhost:8000", alias="UNIHAP_API_URL")
+
     firecrawl_api_key: str | None = Field(default=None, alias="FIRECRAWL_API_KEY")
     # Live-measured account ceiling was 11 req/min at last check (see CLAUDE.md); kept a
     # notch below that as a safety margin rather than pinned exactly to the ceiling, since

@@ -23,6 +23,9 @@ COMMANDS:
     - `unihap api [--catalog <file>] [--host <host>] [--port <port>]`:
         Launches the FastAPI REST backend (GET/POST /api/v1/products, /metrics) for
         the Next.js HITL review frontend.
+    - `unihap mcp [--api-url <url>]`:
+        Launches the Model Context Protocol STDIO server for Claude/ChatGPT QA
+        auditing, proxying every tool call to a running `unihap api` server.
     - `unihap info`:
         Prints active system configuration, model tiers, and thresholds.
 ==============================================================================
@@ -246,17 +249,22 @@ def graph(
 
 @app.command()
 def mcp(
-    catalog: Path = typer.Option(
-        Path("data/raw/unihack_sample_input.csv"),
-        "--catalog",
-        "-c",
-        help="Path to catalog dataset for MCP indexing",
+    api_url: str = typer.Option(
+        settings.unihap_api_url,
+        "--api-url",
+        envvar="UNIHAP_API_URL",
+        help="Base URL of a running `unihap api` server to proxy MCP tool calls against.",
     ),
 ):
-    """Launch the Model Context Protocol (MCP) STDIO server for Claude / ChatGPT QA auditing."""
+    """Launch the Model Context Protocol (MCP) STDIO server for Claude / ChatGPT QA auditing.
+
+    Proxies every tool call to a real, already-running `unihap api` server (see
+    `unihap api`) so an MCP client sees the exact same catalog data as the web app -
+    it never runs its own separate pipeline. Start `unihap api` first.
+    """
     from unihap.mcp.server import UniHAPMCPServer
 
-    server = UniHAPMCPServer(catalog_file=catalog)
+    server = UniHAPMCPServer(api_base_url=api_url)
     server.run_stdio_server()
 
 
