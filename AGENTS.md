@@ -261,6 +261,36 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   gives an isolated bridge/port/profile for the whole session - do this before the first
   `open`/`pages` call, not after hitting the symptom.
 
+- `unihap.mcp.server.UniHAPMCPServer` (`unihap mcp`) is a pure HTTP proxy over a running
+  `unihap api` server (default `http://localhost:8000`, override via `UNIHAP_API_URL` or
+  `unihap mcp --api-url`) - it has no `UniHAPPipeline`/catalog of its own. Every tool call
+  forwards to the real REST endpoints (`/products`, `/products/{id}`, `/products/{id}/correct`,
+  `/metrics`, `/benchmark/ground-truth`, `/settings/scale-benchmark`, `/settings/schema-org/
+  export`) so an MCP-connected client sees exactly what the web app shows for whatever catalog
+  is currently loaded there - deliberately not a second, disconnected pipeline run. `identifier`
+  arguments accept an MPN, SKU, or row id (`_fetch_detail`/`_resolve_by_search` fall back to a
+  live search-and-exact-match when a direct `GET /products/{id}` 404s, since the API itself only
+  keys by row id). If the API isn't reachable, every tool raises `UniHAPAPIUnavailableError` (a
+  `ValueError` subclass) with an actionable message rather than crashing or fabricating data -
+  see `tests/test_mcp_server.py` for the proxy-parity and API-down test pattern (an in-process
+  `fastapi.testclient.TestClient` injected as the server's `httpx.Client`, so tests exercise the
+  real API/pipeline without a second live process). `unihap_inspect_evidence_spans` deliberately
+  does NOT assert a "verified" claim (the old hardcoded `"ZERO_HALLUCINATIONS_VERIFIED"` string
+  was itself unverified) - it returns real quotes/URLs plus a note that the caller must fetch
+  each source itself to actually re-verify.
+
+- `CurationStore`'s default path (`layers/l10_hitl/curation_store.py`) resolves to
+  `src/data/curated_feedback.jsonl`, not the documented `data/curated_feedback.jsonl` at the repo
+  root - `Path(__file__).resolve().parent.parent.parent.parent` from that file only climbs to
+  `src/`, one level short of the project root. `src/data/curated_feedback.jsonl` already exists
+  and is committed (from commit `96f0e99`, the original MCP-server feature work) with stale
+  fabricated-looking test corrections (`PDSH4816AF`/`Sound Level`/`44 dBA`/`Frigidaire`,
+  reviewer `claude_desktop_auditor`) that silently replay into every real pipeline run's L10
+  Active Learning step today (confirmed live via `unihap api` + `unihap mcp`). This is a
+  pre-existing pipeline-layer bug, not introduced or fixed by the MCP proxy work - fixing it
+  means correcting the path AND deciding what to do with the already-committed stale file, which
+  is out of this layer's scope.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
