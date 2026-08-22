@@ -251,6 +251,16 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   styling gets added later - don't revert to inline rendering "for simplicity" without
   re-checking every call site's ancestor chain for filter/transform.
 
+- When driving the frontend with chrome-devtools-axi from a treehouse worktree, set
+  `CHROME_DEVTOOLS_AXI_SESSION` to a task-unique name before any other chrome-devtools-axi
+  command. Without it, every concurrent crewmate on the machine shares one default bridge/
+  browser/tab, so `selectpage`/`open`/snapshot refs silently race with whatever another
+  worktree's agent is doing at that moment (confirmed live: commands intended for this
+  worktree's `localhost:3002` landed on a sibling worktree's `localhost:3010` tab instead,
+  including a stale-page redirect immediately after a correct `open`). Setting the env var
+  gives an isolated bridge/port/profile for the whole session - do this before the first
+  `open`/`pages` call, not after hitting the symptom.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
