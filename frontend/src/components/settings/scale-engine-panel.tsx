@@ -55,7 +55,7 @@ export function ScaleEnginePanel() {
           </div>
           <div>
             <Badge tone={benchmark.data.meets_10x_goal ? "approved" : "rejected"}>
-              {benchmark.data.meets_10x_goal ? "PASSED — meets 1.5M/mo (10x) goal" : "Needs tuning — below 10x goal"}
+              {benchmark.data.meets_10x_goal ? "PASSED - meets 1.5M/mo (10x) goal" : "Needs tuning - below 10x goal"}
             </Badge>
           </div>
         </div>

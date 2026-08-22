@@ -45,7 +45,7 @@ export function DeliveryTable({ columns, rows }: DeliveryTableProps) {
                   }
                   title={row[column] || undefined}
                 >
-                  {row[column] || <span className="text-text-faint">—</span>}
+                  {row[column] || <span className="text-text-faint">-</span>}
                 </td>
               ))}
             </tr>

@@ -173,7 +173,7 @@ export function SyncPanel() {
 
       <Modal open={revealedToken !== null} onClose={() => setRevealedToken(null)} title="New live API token">
         <p className="text-sm text-text-muted">
-          This will not be shown again — copy it now. Only a masked version will be visible after you close this.
+          This will not be shown again - copy it now. Only a masked version will be visible after you close this.
         </p>
         <div className="mt-4 flex items-center gap-2 rounded-lg border border-border bg-bg-subtle px-3 py-2.5">
           <code className="flex-1 overflow-x-auto font-mono text-sm text-text-primary">{revealedToken}</code>

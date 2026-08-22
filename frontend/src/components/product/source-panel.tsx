@@ -7,7 +7,7 @@ export function SourcePanel({ product }: { product: ProductDetail }) {
     <div className="flex flex-col gap-3 p-5 text-sm">
       <div className="flex items-center justify-between">
         <span className="text-text-muted">Domain</span>
-        <span className="font-mono text-text-primary">{product.manufacturer_domain ?? "—"}</span>
+        <span className="font-mono text-text-primary">{product.manufacturer_domain ?? "-"}</span>
       </div>
       <div className="flex items-center justify-between">
         <span className="text-text-muted">Manufacturer confidence</span>

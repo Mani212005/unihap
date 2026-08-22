@@ -64,7 +64,7 @@ export function SyndicationView() {
                   <Select id="syndication-product" value={activeId ?? ""} onChange={(e) => setProductId(e.target.value)}>
                     {products.data.items.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.mpn} — {p.manufacturer} ({p.name})
+                        {p.mpn} - {p.manufacturer} ({p.name})
                       </option>
                     ))}
                   </Select>

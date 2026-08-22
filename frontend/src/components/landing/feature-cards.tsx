@@ -19,7 +19,7 @@ const FEATURES: Feature[] = [
   {
     icon: FileSearch,
     title: "Evidence-Based",
-    description: "Every attribute cites an exact source span from the manufacturer's own page — or abstains entirely.",
+    description: "Every attribute cites an exact source span from the manufacturer's own page - or abstains entirely.",
   },
   {
     icon: ShieldCheck,

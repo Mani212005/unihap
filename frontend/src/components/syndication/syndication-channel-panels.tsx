@@ -98,7 +98,7 @@ export function B2BIndustrialChannelPanel({ data }: { data: B2BIndustrialPayload
       <div>
         <p className="text-sm text-text-primary">
           <span className="font-semibold">UNSPSC Code:</span>{" "}
-          <span className="font-mono">{data.unspsc_code ?? "Unknown — not verified upstream"}</span>
+          <span className="font-mono">{data.unspsc_code ?? "Unknown - not verified upstream"}</span>
         </p>
         <p className="mt-1 text-sm text-text-primary">
           <span className="font-semibold">Invoice CAPS:</span>{" "}
@@ -115,14 +115,14 @@ export function B2BIndustrialChannelPanel({ data }: { data: B2BIndustrialPayload
             CAD Drawing ↗
           </a>
         ) : (
-          <span className="text-text-faint">CAD Drawing — not verified</span>
+          <span className="text-text-faint">CAD Drawing - not verified</span>
         )}
         {data.sds_sheet_url ? (
           <a href={data.sds_sheet_url} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
             Safety Data Sheet (SDS) ↗
           </a>
         ) : (
-          <span className="text-text-faint">Safety Data Sheet (SDS) — not verified</span>
+          <span className="text-text-faint">Safety Data Sheet (SDS) - not verified</span>
         )}
       </div>
 
