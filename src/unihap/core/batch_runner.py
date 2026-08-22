@@ -58,15 +58,32 @@ class ConcurrentBatchRunner:
                     results.append(enriched)
                 except Exception as e:
                     logger.error(f"[BatchRunner] Failed processing row '{rec.row_id}' (MPN: {rec.raw_mpn}): {e}")
-                    # Construct clean fallback record so total count is 100% preserved
-                    fallback = EnrichedProductRecord(
-                        row_id=rec.row_id,
-                        mpn=rec.raw_mpn or "UNKNOWN_MPN",
-                        part_desc=rec.raw_description,
-                        part_manuf=rec.raw_manufacturer,
-                        canonical_manufacturer=rec.raw_manufacturer,
-                        canonical_brand=rec.raw_brand,
-                    )
+                    # Construct clean fallback record so total count is 100% preserved.
+                    # This construction must itself never be allowed to raise - a
+                    # required-field validation error here would otherwise escape this
+                    # handler and take down the whole batch, defeating the point of the
+                    # fallback path. Guard every field that could plausibly be None, and
+                    # if construction still fails, fall back to a maximally minimal record
+                    # rather than let the exception propagate.
+                    try:
+                        fallback = EnrichedProductRecord(
+                            row_id=rec.row_id,
+                            mpn=rec.raw_mpn or "UNKNOWN_MPN",
+                            part_desc=rec.raw_description,
+                            part_manuf=rec.raw_manufacturer,
+                            canonical_manufacturer=rec.raw_manufacturer or "UNKNOWN_MANUFACTURER",
+                            canonical_brand=rec.raw_brand,
+                        )
+                    except Exception as fallback_error:
+                        logger.error(
+                            f"[BatchRunner] Fallback record construction also failed for row "
+                            f"'{rec.row_id}' (MPN: {rec.raw_mpn}): {fallback_error}"
+                        )
+                        fallback = EnrichedProductRecord(
+                            row_id=rec.row_id,
+                            mpn="UNKNOWN_MPN",
+                            canonical_manufacturer="UNKNOWN_MANUFACTURER",
+                        )
                     results.append(fallback)
                 completed += 1
                 if progress_callback:

@@ -39,3 +39,46 @@ def test_concurrent_batch_runner_execution():
     assert len(results) == 25
     assert len(progress_calls) == 25
     assert progress_calls[-1] == (25, 25)
+
+
+def test_fallback_record_survives_null_manufacturer():
+    """A row with a blank Manufacturer column whose process_fn raises must not
+    crash the whole batch: EnrichedProductRecord.canonical_manufacturer is a
+    required str, and rec.raw_manufacturer can legitimately be None."""
+
+    def raising_process_fn(rec: ProductRecord) -> EnrichedProductRecord:
+        raise ValueError("simulated processing failure")
+
+    raw_records = [
+        ProductRecord(row_id="1", MPN="MPN-1", Manufacturer=None, Description="Sample"),
+        ProductRecord(row_id="2", MPN="MPN-2", Manufacturer="Real MFR", Description="Sample"),
+    ]
+
+    runner = ConcurrentBatchRunner(max_workers=2)
+    results = runner.run_batch_parallel(raw_records=raw_records, process_fn=raising_process_fn)
+
+    assert len(results) == 2
+    for r in results:
+        assert isinstance(r.canonical_manufacturer, str)
+        assert r.canonical_manufacturer
+
+    by_row = {r.row_id: r for r in results}
+    assert by_row["1"].canonical_manufacturer == "UNKNOWN_MANUFACTURER"
+
+
+def test_fallback_record_survives_null_mpn():
+    """Locks in the pre-existing UNKNOWN_MPN guard: a row with a blank MPN
+    column whose process_fn raises must still produce a valid fallback."""
+
+    def raising_process_fn(rec: ProductRecord) -> EnrichedProductRecord:
+        raise ValueError("simulated processing failure")
+
+    raw_records = [
+        ProductRecord(row_id="1", MPN=None, Manufacturer="Real MFR", Description="Sample"),
+    ]
+
+    runner = ConcurrentBatchRunner(max_workers=1)
+    results = runner.run_batch_parallel(raw_records=raw_records, process_fn=raising_process_fn)
+
+    assert len(results) == 1
+    assert results[0].mpn == "UNKNOWN_MPN"
