@@ -39,8 +39,8 @@ export function KnowledgeGraphView() {
           <Skeleton className="h-96 w-full" />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_1.6fr]">
-          <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+          <div className="flex min-w-0 flex-col gap-6">
             <ScrollReveal>
               <Card>
                 <CardHeader>
@@ -102,14 +102,14 @@ export function KnowledgeGraphView() {
             )}
           </div>
 
-          <div>
+          <div className="min-w-0">
             {schema && (
               <ScrollReveal delay={0.05}>
                 <Card>
                   <CardHeader>
                     <CardTitle>Visual Schema Diagram</CardTitle>
                   </CardHeader>
-                  <CardContent className="pt-0">
+                  <CardContent className="min-w-0 pt-0">
                     <p className="mb-3 font-mono text-xs text-text-faint">{schema.classpath}</p>
                     <SchemaGraphDiagram schema={schema} />
                   </CardContent>
