@@ -1,6 +1,7 @@
 "use client";
 
 import { Eye, EyeOff, LogIn, Mail } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useLiveAnnouncer } from "@/components/common/live-region";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 export function LoginModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { login } = useAuth();
   const announce = useLiveAnnouncer();
+  const router = useRouter();
   const emailId = useId();
   const passwordId = useId();
   const [email, setEmail] = useState("");
@@ -43,6 +45,7 @@ export function LoginModal({ open, onClose }: { open: boolean; onClose: () => vo
     announce(`Logged in as ${role === "admin" ? "Administrator" : "Normal User"}.`);
     reset();
     onClose();
+    router.push("/catalog");
   }
 
   return (

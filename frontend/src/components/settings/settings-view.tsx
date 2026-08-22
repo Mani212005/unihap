@@ -14,7 +14,7 @@ export function SettingsView() {
         <p className="mt-1 text-sm text-text-muted">Curator preferences for this browser.</p>
       </div>
 
-      <div className="flex max-w-lg flex-col gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ScrollReveal>
           <Card>
             <CardHeader>
