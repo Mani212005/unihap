@@ -31,7 +31,7 @@ import asyncio
 import concurrent.futures
 import time
 from pathlib import Path
-from typing import Coroutine, Dict, List, Optional, Union
+from typing import Callable, Coroutine, Dict, List, Optional, Union
 
 from unihap.core.batch_runner import ConcurrentBatchRunner
 from unihap.core.logging import logger
@@ -202,18 +202,43 @@ class UniHAPPipeline:
         input_file: Union[str, Path],
         output_delivery_csv: Optional[Union[str, Path]] = None,
         max_workers: int = 16,
+        progress_callback: Optional[Callable[[int, int], None]] = None,
     ) -> PipelineResult:
-        """Executes full 12-layer pipeline on an input catalog file in parallel."""
-        t0 = time.time()
+        """Parses `input_file` then executes the full 12-layer pipeline in parallel."""
         raw_records = self.ingestor.parse_file(input_file)
+        return self.run_records(
+            raw_records,
+            output_delivery_csv=output_delivery_csv,
+            max_workers=max_workers,
+            progress_callback=progress_callback,
+        )
+
+    def run_records(
+        self,
+        raw_records: List[ProductRecord],
+        output_delivery_csv: Optional[Union[str, Path]] = None,
+        max_workers: int = 16,
+        progress_callback: Optional[Callable[[int, int], None]] = None,
+    ) -> PipelineResult:
+        """Executes L1-L12 over already-ingested `raw_records`, in parallel - the
+        batch/network-bound core of `run()`, factored out so a caller that already
+        has `raw_records` from its own `ingestor.parse_file()` call (e.g. the API's
+        async upload flow, which parses once up front to build immediate placeholder
+        records) doesn't have to re-read the input file a second time to run the
+        pipeline over it. `progress_callback(completed, total)` is invoked as each
+        record finishes, letting a caller surface live progress during a long run."""
+        t0 = time.time()
 
         if len(raw_records) <= 1:
             enriched_records = [self.process_record(r) for r in raw_records]
+            if progress_callback and raw_records:
+                progress_callback(1, 1)
         else:
             runner = ConcurrentBatchRunner(max_workers=max_workers)
             enriched_records = runner.run_batch_parallel(
                 raw_records=raw_records,
                 process_fn=self.process_record,
+                progress_callback=progress_callback,
             )
 
         elapsed = time.time() - t0

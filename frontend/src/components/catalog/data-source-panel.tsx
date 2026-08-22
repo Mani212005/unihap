@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Loader2, RotateCcw, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,11 @@ export function DataSourcePanel() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
-  const running = upload.isPending || reset.isPending || clear.isPending;
+  // `upload.isPending`/`reset.isPending` now only cover the fast "parse the file"
+  // request/response round-trip - the real 12-layer pipeline run continues in the
+  // background afterward, tracked by `source.data.is_processing` instead.
+  const isProcessing = Boolean(source.data?.is_processing);
+  const running = upload.isPending || reset.isPending || clear.isPending || isProcessing;
 
   function handleConfirmClear() {
     clear.mutate(undefined, { onSuccess: () => setConfirmClearOpen(false) });
@@ -51,11 +55,21 @@ export function DataSourcePanel() {
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          {running ? (
+          {upload.isPending || reset.isPending || clear.isPending ? (
             <span className="flex items-center gap-2 text-sm font-semibold text-brand-text">
               <Loader2 size={15} className="animate-spin" />
-              Running 12-layer pipeline on {upload.isPending ? "uploaded" : "bundled"} catalog… this can take a
-              moment.
+              Uploading…
+            </span>
+          ) : isProcessing ? (
+            <span className="flex items-center gap-2 text-sm font-semibold text-brand-text">
+              <Loader2 size={15} className="animate-spin" />
+              Processing {source.data.processing_completed.toLocaleString()} /{" "}
+              {source.data.processing_total.toLocaleString()} records…
+            </span>
+          ) : source.data.processing_failed ? (
+            <span className="flex items-center gap-2 text-xs font-semibold text-status-rejected-text">
+              <AlertTriangle size={14} />
+              Processing failed - upload again to retry.
             </span>
           ) : loaded ? (
             <span className="flex items-center gap-2 text-xs text-text-muted">

@@ -17,14 +17,25 @@ interface ProductTableProps {
   onToggleAll: () => void;
   revealKey: string;
   visibleColumns: Set<string>;
+  /** True once the catalog's background processing run has failed - lets
+   * still-"pending" rows render as "failed" instead of a perpetual spinner. */
+  processingFailed?: boolean;
 }
 
-export function ProductTable({ items, selected, onToggleRow, onToggleAll, revealKey, visibleColumns }: ProductTableProps) {
+export function ProductTable({
+  items,
+  selected,
+  onToggleRow,
+  onToggleAll,
+  revealKey,
+  visibleColumns,
+  processingFailed = false,
+}: ProductTableProps) {
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
 
   const columns = useMemo(
-    () => buildColumns({ selected, allSelected, onToggleRow, onToggleAll }),
-    [selected, allSelected, onToggleRow, onToggleAll],
+    () => buildColumns({ selected, allSelected, onToggleRow, onToggleAll, processingFailed }),
+    [selected, allSelected, onToggleRow, onToggleAll, processingFailed],
   );
 
   const columnVisibility = useMemo(() => {

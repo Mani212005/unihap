@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleSlash, Clock, XCircle, type LucideIcon } from "lucide-react";
+import { CheckCircle2, CircleSlash, Clock, Loader2, XCircle, type LucideIcon } from "lucide-react";
 import type { BackendStatus, CatalogFilterStatus } from "@/types";
 
 interface StatusConfig {
@@ -38,6 +38,18 @@ export const STATUS_CONFIG: Record<BackendStatus, StatusConfig> = {
   abstained: {
     label: "Abstained",
     icon: CircleSlash,
+    text: "text-status-neutral-text",
+    bg: "bg-status-neutral-bg",
+    border: "border-status-neutral/40",
+    dot: "bg-status-neutral",
+  },
+  // Not a real pipeline outcome (see `StatusTag.PENDING`) - a raw row shown before
+  // the background pipeline run has enriched it. Deliberately distinct from
+  // "needs-review"/Pending's amber tone so it never reads as an actionable review
+  // item; `StatusBadge` also spins this icon to reinforce "still working."
+  pending: {
+    label: "Processing…",
+    icon: Loader2,
     text: "text-status-neutral-text",
     bg: "bg-status-neutral-bg",
     border: "border-status-neutral/40",

@@ -16,6 +16,7 @@ export function OutputView() {
   const [limit, setLimit] = useState(25);
   const catalogSource = useCatalogSourceQuery();
   const noCatalogLoaded = catalogSource.data ? !catalogSource.data.loaded : false;
+  const isProcessing = Boolean(catalogSource.data?.is_processing);
   const query = useDeliveryPreviewQuery(page, limit);
   const downloadCsv = useDownloadDeliveryCsv();
 
@@ -26,7 +27,12 @@ export function OutputView() {
           <h1 className="text-[32px] font-bold text-text-primary">Output</h1>
           <p className="mt-1 text-sm text-text-muted">Preview of the 252-column delivery export.</p>
         </div>
-        <Button variant="primary" disabled={downloadCsv.isPending || noCatalogLoaded} onClick={() => downloadCsv.mutate()}>
+        <Button
+          variant="primary"
+          disabled={downloadCsv.isPending || noCatalogLoaded || isProcessing}
+          onClick={() => downloadCsv.mutate()}
+          title={isProcessing ? "Still processing - wait for enrichment to finish before exporting." : undefined}
+        >
           {downloadCsv.isPending ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
           Download CSV
         </Button>

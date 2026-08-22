@@ -32,6 +32,12 @@ class StatusTag(str, Enum):
     NEEDS_REVIEW = "needs-review"
     REJECTED = "rejected"
     ABSTAINED = "abstained"
+    # A record ingested but not yet run through L1-L11 - the async upload flow's
+    # immediate placeholder state (see `ProductStore._build_placeholder`), distinct
+    # from NEEDS_REVIEW (a real, scored pipeline outcome). Never set by the pipeline
+    # itself, and excluded from every AUTO_APPROVED/NEEDS_REVIEW/REJECTED count since
+    # none of those comparisons match it.
+    PENDING = "pending"
 
 
 class ProvenanceSpan(BaseModel):

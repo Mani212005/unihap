@@ -1,4 +1,4 @@
-export type BackendStatus = "auto-approved" | "needs-review" | "rejected" | "abstained";
+export type BackendStatus = "auto-approved" | "needs-review" | "rejected" | "abstained" | "pending";
 
 export type CatalogFilterStatus = "all" | "auto-approved" | "needs-review" | "rejected";
 
@@ -140,6 +140,11 @@ export interface CatalogSourceInfo {
   filename: string | null;
   is_bundled_sample: boolean;
   loaded_at: string | null;
+  is_processing: boolean;
+  processing_completed: number;
+  processing_total: number;
+  processing_failed: boolean;
+  processing_error: string | null;
   total_processed: number;
   auto_approved_count: number;
   needs_review_count: number;

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ConfidenceMeter } from "@/components/common/confidence-meter";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatPct } from "@/lib/format";
 import type { ProductSummary } from "@/types";
 
@@ -13,13 +14,36 @@ interface BuildColumnsArgs {
   allSelected: boolean;
   onToggleRow: (id: string) => void;
   onToggleAll: () => void;
+  /** True once the catalog's background processing run has failed - see
+   * `placeholderCell` for why this changes how a still-"pending" row renders. */
+  processingFailed: boolean;
 }
 
 function textCell(value: string | null) {
   return <span className="text-sm text-text-muted">{value || "—"}</span>;
 }
 
-export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll }: BuildColumnsArgs) {
+/** Shown in place of a pipeline-derived column's real value on a "pending" row
+ * (raw, not-yet-enriched - see `StatusTag.PENDING`): an animated shimmer while the
+ * background run is genuinely still working, or - once it has failed outright -
+ * a static (non-pulsing) placeholder, since a still-animated shimmer would
+ * misleadingly suggest this row is actively being worked on when nothing is
+ * happening anymore. */
+function placeholderCell(processingFailed: boolean, widthClassName = "w-16") {
+  return processingFailed ? (
+    <span className={`inline-block h-3 ${widthClassName} rounded-lg bg-bg-subtle`} />
+  ) : (
+    <Skeleton className={`h-3 ${widthClassName}`} />
+  );
+}
+
+/** Picks the right rendering for a simple text-valued pipeline-derived cell: the
+ * real value once enriched, otherwise `placeholderCell`. */
+function pendingAwareText(status: string, processingFailed: boolean, value: string | null, widthClassName?: string) {
+  return status === "pending" ? placeholderCell(processingFailed, widthClassName) : textCell(value);
+}
+
+export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll, processingFailed }: BuildColumnsArgs) {
   return [
     columnHelper.display({
       id: "select",
@@ -54,47 +78,89 @@ export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll }
     columnHelper.accessor("mpn", { header: "MPN", cell: (info) => textCell(info.getValue()) }),
     columnHelper.accessor("brand", { header: "Brand", cell: (info) => textCell(info.getValue()) }),
     columnHelper.accessor("manufacturer", { header: "Manufacturer", cell: (info) => textCell(info.getValue()) }),
-    columnHelper.accessor("department", { header: "Department", cell: (info) => textCell(info.getValue()) }),
-    columnHelper.accessor("category_class", { header: "Class", cell: (info) => textCell(info.getValue()) }),
-    columnHelper.accessor("fine_category", { header: "Fine Category", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("department", {
+      header: "Department",
+      cell: (info) => pendingAwareText(info.row.original.status, processingFailed, info.getValue()),
+    }),
+    columnHelper.accessor("category_class", {
+      header: "Class",
+      cell: (info) => pendingAwareText(info.row.original.status, processingFailed, info.getValue()),
+    }),
+    columnHelper.accessor("fine_category", {
+      header: "Fine Category",
+      cell: (info) => pendingAwareText(info.row.original.status, processingFailed, info.getValue()),
+    }),
     columnHelper.accessor("classpath", {
       header: "Classification",
-      cell: (info) => <span className="text-xs text-text-muted">{info.getValue()}</span>,
+      cell: (info) =>
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-32")
+        ) : (
+          <span className="text-xs text-text-muted">{info.getValue()}</span>
+        ),
     }),
     columnHelper.accessor("confidence", {
       header: "Confidence",
-      cell: (info) => <ConfidenceMeter confidence={info.getValue()} />,
+      cell: (info) =>
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-12")
+        ) : (
+          <ConfidenceMeter confidence={info.getValue()} />
+        ),
     }),
     columnHelper.accessor("status", {
       header: "Status",
-      cell: (info) => <StatusBadge status={info.getValue()} />,
+      cell: (info) => <StatusBadge status={info.getValue()} processingFailed={processingFailed} />,
     }),
     columnHelper.display({
       id: "evidence",
       header: "Evidence",
-      cell: ({ row }) => (
-        <span className="font-mono tabular text-xs text-text-muted">
-          {row.original.evidence_count}/{row.original.attribute_count}
-        </span>
-      ),
+      cell: ({ row }) =>
+        row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-10")
+        ) : (
+          <span className="font-mono tabular text-xs text-text-muted">
+            {row.original.evidence_count}/{row.original.attribute_count}
+          </span>
+        ),
     }),
     columnHelper.accessor("manufacturer_confidence", {
       header: "Manufacturer Confidence",
-      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue() * 100)}</span>,
+      cell: (info) =>
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-12")
+        ) : (
+          <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue() * 100)}</span>
+        ),
     }),
     columnHelper.accessor("lov_conformance_pct", {
       header: "LOV Conformance",
-      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue())}</span>,
+      cell: (info) =>
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-12")
+        ) : (
+          <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue())}</span>
+        ),
     }),
     columnHelper.accessor("provenance_coverage_pct", {
       header: "Provenance Coverage",
-      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue())}</span>,
+      cell: (info) =>
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-12")
+        ) : (
+          <span className="font-mono tabular text-xs text-text-muted">{formatPct(info.getValue())}</span>
+        ),
     }),
-    columnHelper.accessor("manufacturer_domain", { header: "Manufacturer Domain", cell: (info) => textCell(info.getValue()) }),
+    columnHelper.accessor("manufacturer_domain", {
+      header: "Manufacturer Domain",
+      cell: (info) => pendingAwareText(info.row.original.status, processingFailed, info.getValue()),
+    }),
     columnHelper.accessor("spec_source_url", {
       header: "Spec Source URL",
       cell: (info) =>
-        info.getValue() ? (
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-24")
+        ) : info.getValue() ? (
           <a
             href={info.getValue() ?? undefined}
             target="_blank"
@@ -109,11 +175,21 @@ export function buildColumns({ selected, allSelected, onToggleRow, onToggleAll }
     }),
     columnHelper.accessor("image_count", {
       header: "Images",
-      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{info.getValue()}</span>,
+      cell: (info) =>
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-6")
+        ) : (
+          <span className="font-mono tabular text-xs text-text-muted">{info.getValue()}</span>
+        ),
     }),
     columnHelper.accessor("spec_sheet_count", {
       header: "Spec Sheets",
-      cell: (info) => <span className="font-mono tabular text-xs text-text-muted">{info.getValue()}</span>,
+      cell: (info) =>
+        info.row.original.status === "pending" ? (
+          placeholderCell(processingFailed, "w-6")
+        ) : (
+          <span className="font-mono tabular text-xs text-text-muted">{info.getValue()}</span>
+        ),
     }),
     columnHelper.accessor("created_at", { header: "Created At", cell: (info) => textCell(formatDate(info.getValue())) }),
     columnHelper.accessor("updated_at", { header: "Updated At", cell: (info) => textCell(formatDate(info.getValue())) }),

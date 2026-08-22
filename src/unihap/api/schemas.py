@@ -172,12 +172,26 @@ class CatalogSourceInfo(BaseModel):
     """`loaded=False` is the API's genuine first-run/no-catalog state (see
     `ProductStore.is_loaded`): every field below it is meaningless until a user
     uploads a catalog or resets to the bundled sample, so they default to empty/zero
-    rather than being omitted."""
+    rather than being omitted.
+
+    `loaded=True` no longer implies the pipeline has finished: `POST /catalog/upload`
+    and `/reset` return as soon as the raw rows are parsed, while the real 12-layer
+    enrichment runs in a background thread. `is_processing`/`processing_completed`/
+    `processing_total` let the frontend poll this endpoint and show a live progress
+    indicator instead of blocking; `total_processed`/`auto_approved_count`/etc. stay
+    at 0 until processing finishes. `processing_failed`/`processing_error` surface a
+    background run that raised, so the frontend can show a clear error with a retry
+    path instead of an indefinite "processing" spinner."""
 
     loaded: bool
     filename: Optional[str] = None
     is_bundled_sample: bool = False
     loaded_at: Optional[datetime] = None
+    is_processing: bool = False
+    processing_completed: int = 0
+    processing_total: int = 0
+    processing_failed: bool = False
+    processing_error: Optional[str] = None
     total_processed: int = 0
     auto_approved_count: int = 0
     needs_review_count: int = 0
