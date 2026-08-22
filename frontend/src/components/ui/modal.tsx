@@ -2,7 +2,8 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { DURATION } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,10 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, children, size = "md" }: ModalProps) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+
   useEffect(() => {
     if (!open) return;
     function handleKeyDown(event: KeyboardEvent) {
@@ -24,7 +29,9 @@ export function Modal({ open, onClose, title, children, size = "md" }: ModalProp
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -47,7 +54,7 @@ export function Modal({ open, onClose, title, children, size = "md" }: ModalProp
             transition={{ duration: DURATION.base }}
             className={cn(
               "relative flex max-h-[85vh] flex-col overflow-y-auto rounded-2xl border border-border bg-bg shadow-card-hover",
-              size === "lg" ? "w-[65vw] min-w-[320px] max-w-4xl sm:min-h-[65vh]" : "w-full max-w-md",
+              size === "lg" ? "w-[72vw] min-w-[320px] max-w-5xl sm:min-h-[72vh]" : "w-full max-w-md",
             )}
           >
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -67,6 +74,7 @@ export function Modal({ open, onClose, title, children, size = "md" }: ModalProp
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
