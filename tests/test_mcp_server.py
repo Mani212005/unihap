@@ -361,6 +361,65 @@ def test_stdio_server_valid_call_sets_is_error_false(mcp_server):
     assert response["result"]["isError"] is False
 
 
+# --- Notification handling: a JSON-RPC Notification has no "id" key at all and must -------
+# --- never receive a response (this was the Claude Desktop connection crash). -------------
+
+
+def test_stdio_server_notification_produces_no_response():
+    """Regression test: `notifications/initialized` (sent by every real MCP client right
+    after `initialize`, with no "id" key at all) used to fall through to the generic
+    "method not found" branch and get `{"id": null, "error": ...}` written back - an
+    invalid JSON-RPC response shape (id must be a string/number in any response) that
+    broke Claude Desktop's client-side validator. A notification must produce zero
+    response lines, per the JSON-RPC 2.0 spec."""
+    server = UniHAPMCPServer()
+
+    responses = _run_stdio_requests(
+        server, [{"jsonrpc": "2.0", "method": "notifications/initialized"}]
+    )
+
+    assert responses == []
+
+
+def test_stdio_server_notification_with_unrecognized_method_still_produces_no_response():
+    """Any `notifications/*` method (not just `notifications/initialized`) must be
+    silently swallowed - the id-key-absence check, not the method name, is what makes
+    something a notification."""
+    server = UniHAPMCPServer()
+
+    responses = _run_stdio_requests(
+        server, [{"jsonrpc": "2.0", "method": "notifications/cancelled"}]
+    )
+
+    assert responses == []
+
+
+def test_stdio_server_notification_and_request_mixed_only_request_gets_a_response():
+    server = UniHAPMCPServer()
+
+    responses = _run_stdio_requests(
+        server,
+        [
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        ],
+    )
+
+    [response] = responses
+    assert response["id"] == 1
+    assert "result" in response
+
+
+def test_stdio_server_ping_returns_well_formed_empty_result():
+    """`ping` is a standard MCP request (it DOES carry an id and expects a reply) - it
+    must not fall into the generic "method not found" error branch."""
+    server = UniHAPMCPServer()
+
+    [response] = _run_stdio_requests(server, [{"jsonrpc": "2.0", "id": 7, "method": "ping"}])
+
+    assert response == {"jsonrpc": "2.0", "id": 7, "result": {}}
+
+
 # --- P1-B: required arguments must be validated before dispatch, not defaulted to "" -------
 
 

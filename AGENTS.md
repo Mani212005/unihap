@@ -277,7 +277,14 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   real API/pipeline without a second live process). `unihap_inspect_evidence_spans` deliberately
   does NOT assert a "verified" claim (the old hardcoded `"ZERO_HALLUCINATIONS_VERIFIED"` string
   was itself unverified) - it returns real quotes/URLs plus a note that the caller must fetch
-  each source itself to actually re-verify.
+  each source itself to actually re-verify. `run_stdio_server`'s request loop must key
+  notification-vs-request off `"id" not in request` (key absence), not `request.get("id") is
+  None` - real MCP clients (Claude Desktop included) send `notifications/initialized` right
+  after `initialize` with no `id` key at all, and per JSON-RPC 2.0 a server MUST NOT write any
+  response (not even an error) to a notification. Replying with `{"id": null, "error": ...}`
+  broke Claude Desktop's client-side validator outright. `ping` is the other easy-to-miss case:
+  it DOES carry an `id` and must get `{"result": {}}`, not fall into the generic
+  "method not found" branch.
 
 - `CurationStore`'s default path (`layers/l10_hitl/curation_store.py`) resolves to
   `src/data/curated_feedback.jsonl`, not the documented `data/curated_feedback.jsonl` at the repo
