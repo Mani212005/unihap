@@ -55,10 +55,12 @@ export function SchemaGraphDiagram({ schema }: { schema: TaxonomySchemaOut }) {
   const classpathLabel = schema.classpath.split(" > ").pop() ?? schema.classpath;
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-bg p-2">
+    <div className="max-h-[560px] w-full overflow-auto rounded-xl border border-border bg-bg p-2">
       <svg
         viewBox={`0 0 ${DIAGRAM_WIDTH} ${height}`}
-        className="w-full min-w-[640px]"
+        width={DIAGRAM_WIDTH}
+        height={height}
+        className="block"
         role="img"
         aria-label={`Knowledge graph: ${schema.classpath} with ${schema.attributes.length} attributes`}
       >
