@@ -87,7 +87,18 @@ class ConcurrentBatchRunner:
                     results.append(fallback)
                 completed += 1
                 if progress_callback:
-                    progress_callback(completed, total)
+                    # Must never be allowed to raise either - an exception escaping
+                    # here would propagate out of run_batch_parallel and discard every
+                    # already-collected result in `results`, the same "single bad
+                    # thing kills the whole batch" failure mode the per-row fallback
+                    # above exists to prevent.
+                    try:
+                        progress_callback(completed, total)
+                    except Exception as callback_error:
+                        logger.warning(
+                            f"[BatchRunner] progress_callback raised at {completed}/{total} "
+                            f"(row '{rec.row_id}', MPN: {rec.raw_mpn}): {callback_error}"
+                        )
 
         elapsed = time.time() - t0
         logger.info(

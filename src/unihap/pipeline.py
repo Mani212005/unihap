@@ -229,17 +229,17 @@ class UniHAPPipeline:
         record finishes, letting a caller surface live progress during a long run."""
         t0 = time.time()
 
-        if len(raw_records) <= 1:
-            enriched_records = [self.process_record(r) for r in raw_records]
-            if progress_callback and raw_records:
-                progress_callback(1, 1)
-        else:
-            runner = ConcurrentBatchRunner(max_workers=max_workers)
-            enriched_records = runner.run_batch_parallel(
-                raw_records=raw_records,
-                process_fn=self.process_record,
-                progress_callback=progress_callback,
-            )
+        # Always routed through ConcurrentBatchRunner, even for a single record - it's
+        # the only place that guards a per-row EnrichedProductRecord construction
+        # failure with a clean fallback record. A direct `process_record()` call here
+        # for the "just one row" case would bypass that safety net entirely for
+        # single-record catalogs.
+        runner = ConcurrentBatchRunner(max_workers=max_workers)
+        enriched_records = runner.run_batch_parallel(
+            raw_records=raw_records,
+            process_fn=self.process_record,
+            progress_callback=progress_callback,
+        )
 
         elapsed = time.time() - t0
 

@@ -298,6 +298,30 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   means correcting the path AND deciding what to do with the already-committed stale file, which
   is out of this layer's scope.
 
+- `ConcurrentBatchRunner.run_batch_parallel` (`core/batch_runner.py`) is the *only* place
+  a single bad row's `EnrichedProductRecord` construction failure is contained to a
+  fallback record instead of killing the entire batch - `UniHAPPipeline.run_records`
+  therefore routes every catalog through it unconditionally now, including a
+  single-record catalog (a prior `len(raw_records) <= 1` special case called
+  `process_record()` directly with no fallback protection at all - a lone failing row
+  in that path raised straight out of `run_records`). The per-row `except Exception`
+  handler's own fallback construction is itself guarded (`canonical_manufacturer`
+  required-str field defaulted via `rec.raw_manufacturer or "UNKNOWN_MANUFACTURER"`,
+  with a further minimal-record fallback if even that raises - see commit `c72e17b`),
+  and the `progress_callback` invocation right after it is guarded the same way (a
+  raising callback used to propagate out of the whole loop, discarding every
+  already-collected result exactly like the unguarded fallback bug it sits next to).
+  Confirmed live against the real 1,000-row `data/raw/unihack_sample_input.csv` under
+  real Firecrawl rate-limiting: a per-row failure at row 394 (matching a real reported
+  crash) was caught, logged with row_id/MPN, and the run continued with zero
+  `canonical_manufacturer=None` records - do not reintroduce an unguarded path here.
+  `ProductStore`'s top-level `except Exception` around `pipeline.run_records(...)`
+  (`api/store.py`, in `_start_background_run`'s `_worker`) is a last-resort net for
+  errors *not* attributable to one row (since per-row ones no longer escape) - its log
+  line and `processing_error` include `processing_completed`/`processing_total` and
+  the catalog filename so a real failure there doesn't require correlating log timing
+  against a separately-observed progress counter by hand to find where it happened.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
