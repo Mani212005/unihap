@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from unihap.config import settings
 from unihap.core.models import EnrichedProductRecord
 
 
@@ -158,14 +159,15 @@ function checkUniHAPConnection() {{
 """
 
     @staticmethod
-    def generate_excel_power_query(api_key: str, server_url: str = "http://localhost:8501") -> str:
+    def generate_excel_power_query(api_key: str, server_url: Optional[str] = None) -> str:
         """
         Generates Microsoft Excel Power Query (M-Code) formula for Office 365 / Excel 2016+.
         Data > Get Data > From Other Sources > Blank Query > Advanced Editor.
         """
+        base_url = server_url or settings.unihap_api_url
         return f"""let
     Source = Csv.Document(
-        Web.Contents("{server_url}/api/v1/export/csv", [
+        Web.Contents("{base_url}/api/v1/catalog/export/csv", [
             Headers = [
                 #"Authorization" = "Bearer {api_key}",
                 #"Accept" = "text/csv"
