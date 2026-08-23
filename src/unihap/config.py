@@ -59,6 +59,33 @@ class Settings(BaseSettings):
         default="UniHAP-CatalogBot/1.0 (contact@unihap.local)", alias="WIKIDATA_USER_AGENT"
     )
 
+    # Web-discovery/scraping backend selection - see `unihap/core/search_provider.py`.
+    # Firecrawl stays the active default (a real, hosted `/search` index); `zyte` is a
+    # genuine alternative provider offered so evaluators can choose a different cost
+    # model, not a replacement for Firecrawl. Selecting "zyte" without ZYTE_API_KEY set
+    # degrades to empty results (logged), matching the missing-Firecrawl-key behavior -
+    # it never crashes and never silently falls back to Firecrawl.
+    #
+    # Real verified pricing, confirmed directly against firecrawl.dev/pricing and
+    # zyte.com/pricing on 2026-08-23 (re-verify before trusting this if it's been a
+    # while - both providers' pricing pages, not third-party summaries):
+    #   - Firecrawl: the Search endpoint costs 2 credits per 10 results. The Scale plan
+    #     is $599/mo (that rate is for annual billing; monthly-billed pricing may be
+    #     higher - not confirmable from the page's static pricing table) for 1,000,000
+    #     credits/month, plus $397 per additional 350,000 credits.
+    #   - Zyte: the true pay-as-you-go tier has NO minimum commitment ($0.13-$1.27 per
+    #     1,000 basic HTTP requests, $1.01-$16.08 per 1,000 browser-rendered requests,
+    #     varying by target-site difficulty across 5 published tiers each) plus a $5
+    #     free trial credit. $100/200/350/500-per-month are separate OPTIONAL
+    #     commitment tiers that unlock progressively lower per-request rates - not a
+    #     requirement of the PAYG tier itself. Rate limit is 3000 req/min on standard
+    #     plans (a rate limit, not a concurrency cap - see zyte_limiter.py).
+    scrape_provider: str = Field(default="firecrawl", alias="SCRAPE_PROVIDER")
+    zyte_api_key: str | None = Field(default=None, alias="ZYTE_API_KEY")
+    # See the "no live Zyte account exists yet" note in zyte_limiter.py for why this
+    # defaults conservatively rather than to Zyte's documented 3000 RPM ceiling.
+    zyte_rate_limit_per_minute: float = Field(default=20, alias="ZYTE_RATE_LIMIT_PER_MINUTE")
+
     # Knowledge Graph
     neo4j_uri: str | None = Field(default=None, alias="NEO4J_URI")
     neo4j_user: str | None = Field(default=None, alias="NEO4J_USER")

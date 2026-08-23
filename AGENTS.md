@@ -179,6 +179,38 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   hit gets its URL shape learned via `company_profile.extract_url_pattern` for next time. This
   saves redundant *domain/URL-pattern discovery* for an already-known company, not per-product
   scraping - a new product still needs its own page fetched since specs differ per product.
+- L4/L11's web search goes through the `SearchProvider` abstraction in `core/search_provider.py`
+  (`get_active_provider()`, selected by `settings.scrape_provider` - `firecrawl` default, `zyte`
+  alternative) rather than importing `FirecrawlApp` directly; `discovery.py`/`asset_manager.py`
+  never touch a vendor SDK themselves anymore. `FirecrawlProvider` is a behavior-preserving wrapper
+  around the same `app.search(...)` calls described above (still rate-limited via
+  `firecrawl_limiter.py`). `ZyteProvider` exists because the captain wanted Zyte offered as a
+  genuine alternative for its different (pay-as-you-go) pricing model - not to replace Firecrawl,
+  and the default stays `firecrawl`. Zyte's core product (`/extract` on `api.zyte.com`) is a
+  URL-fetch/browser-rendering API, not a hosted search index like Firecrawl's `/search` - there is
+  no public self-serve "search the web" Zyte endpoint - so `ZyteProvider` fetches DuckDuckGo's HTML
+  results page through Zyte's browser rendering and parses result links out of it (see the class
+  docstring); this is a rendered-search-page heuristic that has never been exercised against a live
+  Zyte account (none is provisioned - `ZYTE_API_KEY` unset degrades to `[]`, same as a missing
+  Firecrawl key), not a claim of search-index parity with Firecrawl. `ZyteProvider.search_images`
+  always returns `[]` - no DuckDuckGo-HTML equivalent exists for image search, so Firecrawl remains
+  the provider to pick for L11 image discovery. `zyte_rate_limiter` (`core/zyte_limiter.py`)
+  reuses `firecrawl_limiter.py`'s `TokenBucketRateLimiter`, defaulted conservatively (20/min) below
+  Zyte's documented 3000 req/min account ceiling since that default has never been validated
+  against real traffic. Verified pricing for both providers (re-verify before trusting if it's
+  been a while) is recorded next to `Settings.scrape_provider` in `config.py`.
+- `test_api.py::test_approve_already_auto_approved_record_still_works` (and occasionally
+  `test_get_product_detail_happy_path`) is a pre-existing intermittent flake, confirmed unrelated
+  to any specific feature work: it reproduces at a similar (~50-70%) rate when run alone, repeatedly,
+  under `pytest` even against an unmodified checkout, yet reproduces 0/20 times when the exact same
+  `ProductStore`/`create_app`/`TestClient` sequence is driven directly in a plain Python script
+  (with or without logging enabled) outside pytest. The failure shape is `ProductStore`'s Phase-2
+  background pipeline run apparently not having landed before `wait_until_idle()` returns (a
+  still-`PENDING` placeholder record is observed instead of the enriched one), but the race has
+  not been pinned down further - whatever's happening is specific to the pytest process/fixture
+  environment, not the `ProductStore`/`ConcurrentBatchRunner` logic itself in isolation. Don't
+  assume a PR introduced this if you see it fail; rerun a few times and compare against `main`
+  before investigating a diff for it.
 - `SheetsSyncManager` (`core/sheets_sync.py`) is a known demo stub, not a real Sheets/Excel
   integration - see the open captain decision `unihap-deep-audit-decision-sheets-sync-real-
   implementation`. Do not extend it into a real integration without that decision being resolved.

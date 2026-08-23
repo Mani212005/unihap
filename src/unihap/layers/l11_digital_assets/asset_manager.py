@@ -4,7 +4,8 @@ FILE: src/unihap/layers/l11_digital_assets/asset_manager.py
 MODULE: Layer 11 — Digital Assets & Media Pipeline
 PURPOSE:
     Discovers official manufacturer product imagery and specification PDF
-    documents via live Firecrawl search scoped to the manufacturer's verified
+    documents via a live web search (the active `SearchProvider` - see
+    `unihap/core/search_provider.py`) scoped to the manufacturer's verified
     domain, and verifies each candidate with a real HTTP request (successful
     status + plausible content type) before returning it. Nothing is returned
     unless it was actually confirmed live - no guessed filenames.
@@ -27,10 +28,8 @@ from typing import Dict, List, Optional
 
 import httpx
 
-from unihap.config import settings
-from unihap.core.firecrawl_limiter import firecrawl_rate_limiter
 from unihap.core.logging import logger
-from unihap.core.rate_limit_errors import is_rate_limit_error
+from unihap.core.search_provider import get_active_provider
 from unihap.layers.l4_discovery.discovery import BROWSER_USER_AGENT, SourceDiscoverer
 
 ASSET_SEARCH_LIMIT = 5
@@ -48,60 +47,33 @@ class DigitalAssetManager:
         if not manufacturer_domain or SourceDiscoverer._is_blocklisted(manufacturer_domain):
             return {"images": [], "pdfs": []}
 
-        if not settings.firecrawl_api_key:
-            logger.debug("[L11 Assets] No Firecrawl API key configured; returning no assets")
+        provider = get_active_provider()
+        if not provider.is_configured():
+            logger.debug("[L11 Assets] No search provider configured; returning no assets")
             return {"images": [], "pdfs": []}
 
-        try:
-            from firecrawl import FirecrawlApp
+        images = self._discover_images(provider, manufacturer_domain, mpn)
+        pdfs = self._discover_pdfs(provider, manufacturer_domain, mpn)
 
-            app = FirecrawlApp(api_key=settings.firecrawl_api_key)
-        except Exception as e:
-            logger.debug(f"[L11 Assets] Firecrawl unavailable: {e}")
-            return {"images": [], "pdfs": []}
-
-        images = self._discover_images(app, manufacturer_domain, mpn)
-        pdfs = self._discover_pdfs(app, manufacturer_domain, mpn)
-
-        logger.debug(f"[L11 Assets] Verified {len(images)} images and {len(pdfs)} PDFs for {mpn} on {manufacturer_domain}")
+        logger.debug(
+            f"[L11 Assets] Verified {len(images)} images and {len(pdfs)} PDFs for {mpn} on {manufacturer_domain}"
+        )
         return {"images": images, "pdfs": pdfs}
 
-    def _discover_images(self, app, domain: str, mpn: str) -> List[str]:
+    def _discover_images(self, provider, domain: str, mpn: str) -> List[str]:
         verified: List[str] = []
-        try:
-            firecrawl_rate_limiter.acquire()
-            result = app.search(f"site:{domain} {mpn}", sources=["images"], limit=ASSET_SEARCH_LIMIT)
-            candidates = (result.images or []) if result else []
-        except Exception as e:
-            if is_rate_limit_error(e):
-                logger.warning(f"[L11 Assets] Firecrawl rate-limited during image search for '{mpn}' on {domain}: {e}")
-            else:
-                logger.debug(f"[L11 Assets] Image search failed for '{mpn}' on {domain}: {e}")
-            return verified
-
-        for candidate in candidates:
-            image_url = getattr(candidate, "image_url", None)
+        for candidate in provider.search_images(f"site:{domain} {mpn}", limit=ASSET_SEARCH_LIMIT):
+            image_url = candidate.image_url
             if not image_url or SourceDiscoverer._is_blocklisted(image_url):
                 continue
             if self._verify_asset_url(image_url, "image/"):
                 verified.append(image_url)
         return verified
 
-    def _discover_pdfs(self, app, domain: str, mpn: str) -> List[str]:
+    def _discover_pdfs(self, provider, domain: str, mpn: str) -> List[str]:
         verified: List[str] = []
-        try:
-            firecrawl_rate_limiter.acquire()
-            result = app.search(f"site:{domain} {mpn} spec sheet filetype:pdf", limit=ASSET_SEARCH_LIMIT)
-            candidates = (result.web or []) if result else []
-        except Exception as e:
-            if is_rate_limit_error(e):
-                logger.warning(f"[L11 Assets] Firecrawl rate-limited during PDF search for '{mpn}' on {domain}: {e}")
-            else:
-                logger.debug(f"[L11 Assets] PDF search failed for '{mpn}' on {domain}: {e}")
-            return verified
-
-        for candidate in candidates:
-            url = getattr(candidate, "url", None)
+        for candidate in provider.search_web(f"site:{domain} {mpn} spec sheet filetype:pdf", limit=ASSET_SEARCH_LIMIT):
+            url = candidate.url
             if not url or SourceDiscoverer._is_blocklisted(url):
                 continue
             if self._verify_asset_url(url, "application/pdf"):
