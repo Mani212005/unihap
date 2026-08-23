@@ -24,8 +24,8 @@ export function AccountStatus() {
     <div className="flex flex-col gap-3 p-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Account</p>
       <p className="-mt-2 text-sm text-text-faint">
-        Demo login for this evaluation build - your role is fixed by which demo credentials you signed in with. This
-        is not a real account or permission system.
+        Demo login for this evaluation build - your role is fixed by which button you signed in with. This is not a
+        real account or permission system.
       </p>
       <div className="flex items-center gap-2 rounded-lg border border-border bg-bg-subtle px-3.5 py-2.5 text-sm font-semibold text-text-primary">
         <Icon size={16} className="text-brand-text" />
