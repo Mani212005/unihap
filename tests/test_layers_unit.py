@@ -196,7 +196,7 @@ def test_layer_4_freshly_discovered_domain_requires_live_http_check(monkeypatch)
     its own hostname) get permanently cached for 'Trex Company'."""
     discoverer = SourceDiscoverer()
     monkeypatch.setattr(discoverer, "_resolve_via_wikidata", lambda m: "example-bad-domain.test")
-    monkeypatch.setattr(discoverer, "_resolve_via_firecrawl_search", lambda m: None)
+    monkeypatch.setattr(discoverer, "_resolve_via_search_provider", lambda m: None)
     monkeypatch.setattr(discoverer, "_validate_dns_resolution", lambda d: True)
     monkeypatch.setattr(discoverer, "_domain_is_live", lambda d: False)
 
@@ -211,7 +211,7 @@ def test_layer_4_freshly_discovered_domain_cached_when_dns_and_live(monkeypatch)
     HTTP liveness check should still be cached and returned as before."""
     discoverer = SourceDiscoverer()
     monkeypatch.setattr(discoverer, "_resolve_via_wikidata", lambda m: "example-good-domain.test")
-    monkeypatch.setattr(discoverer, "_resolve_via_firecrawl_search", lambda m: None)
+    monkeypatch.setattr(discoverer, "_resolve_via_search_provider", lambda m: None)
     monkeypatch.setattr(discoverer, "_validate_dns_resolution", lambda d: True)
     monkeypatch.setattr(discoverer, "_domain_is_live", lambda d: True)
     monkeypatch.setattr(discoverer.profiles, "save", lambda: None)
@@ -310,7 +310,7 @@ def test_layer_4_second_row_same_or_aliased_manufacturer_skips_domain_discovery(
         return None
 
     monkeypatch.setattr(discoverer, "_resolve_via_wikidata", fake_wikidata)
-    monkeypatch.setattr(discoverer, "_resolve_via_firecrawl_search", fake_firecrawl)
+    monkeypatch.setattr(discoverer, "_resolve_via_search_provider", fake_firecrawl)
     monkeypatch.setattr(discoverer, "_validate_dns_resolution", lambda d: True)
     monkeypatch.setattr(discoverer, "_domain_is_live", lambda d: True)
 

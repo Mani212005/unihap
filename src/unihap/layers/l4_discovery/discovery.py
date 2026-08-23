@@ -4,10 +4,11 @@ FILE: src/unihap/layers/l4_discovery/discovery.py
 MODULE: Layer 4 — Source Discovery & Official Domain Resolution
 PURPOSE:
     Resolves official manufacturer root domains (using live Wikidata REST API,
-    live Firecrawl search, and a persisted CompanyProfileStore - see
-    `company_profile.py`) and discovers official product spec sheet URLs (via a
-    learned per-company URL pattern first, falling back to live Firecrawl API
-    search scoped to the resolved domain). Every domain or URL returned is
+    the active `SearchProvider` web search - see `unihap/core/search_provider.py`
+    - and a persisted CompanyProfileStore - see `company_profile.py`) and
+    discovers official product spec sheet URLs (via a learned per-company URL
+    pattern first, falling back to a live search scoped to the resolved
+    domain). Every domain or URL returned is
     either drawn from the hardcoded trusted table or independently verified
     with a real HTTP request before being handed back - a candidate that
     cannot be verified is dropped (returns None) rather than guessed, since a
@@ -43,9 +44,8 @@ from typing import Dict, Optional
 import httpx
 
 from unihap.config import DATA_DIR, settings
-from unihap.core.firecrawl_limiter import firecrawl_rate_limiter
 from unihap.core.logging import logger
-from unihap.core.rate_limit_errors import is_rate_limit_error
+from unihap.core.search_provider import get_active_provider
 from unihap.layers.l4_discovery.company_profile import CompanyProfileStore
 
 BLOCKLISTED_DOMAINS = {
@@ -249,29 +249,16 @@ class SourceDiscoverer:
             logger.debug(f"[L4 Discovery] Wikidata lookup failed for '{manufacturer}': {e}")
         return None
 
-    def _resolve_via_firecrawl_search(self, manufacturer: str) -> Optional[str]:
-        """Falls back to a live Firecrawl web search for the manufacturer's official site."""
-        if not settings.firecrawl_api_key:
+    def _resolve_via_search_provider(self, manufacturer: str) -> Optional[str]:
+        """Falls back to a live web search (via `settings.scrape_provider` - Firecrawl by
+        default, Zyte if selected) for the manufacturer's official site."""
+        provider = get_active_provider()
+        if not provider.is_configured():
             return None
-        try:
-            from firecrawl import FirecrawlApp
-
-            app = FirecrawlApp(api_key=settings.firecrawl_api_key)
-            firecrawl_rate_limiter.acquire()
-            result = app.search(f"{manufacturer} official website", limit=3)
-            candidates = (result.web or []) if result else []
-            for candidate in candidates:
-                url = getattr(candidate, "url", None)
-                if not url:
-                    continue
-                domain = urllib.parse.urlparse(url).netloc.replace("www.", "").lower()
-                if domain and not self._is_blocklisted(domain):
-                    return domain
-        except Exception as e:
-            if is_rate_limit_error(e):
-                logger.warning(f"[L4 Discovery] Firecrawl rate-limited during domain search for '{manufacturer}': {e}")
-            else:
-                logger.debug(f"[L4 Discovery] Firecrawl domain search failed for '{manufacturer}': {e}")
+        for result in provider.search_web(f"{manufacturer} official website", limit=3):
+            domain = urllib.parse.urlparse(result.url).netloc.replace("www.", "").lower()
+            if domain and not self._is_blocklisted(domain):
+                return domain
         return None
 
     def _validate_dns_resolution(self, domain: str) -> bool:
@@ -310,8 +297,8 @@ class SourceDiscoverer:
         domain = self._resolve_via_wikidata(canonical)
         method = "wikidata"
         if not domain:
-            domain = self._resolve_via_firecrawl_search(canonical)
-            method = "firecrawl_search"
+            domain = self._resolve_via_search_provider(canonical)
+            method = f"search:{settings.scrape_provider}"
         if not domain or not self._validate_dns_resolution(domain) or not self._domain_is_live(domain):
             self._mem_resolution_cache[canonical] = None
             return None
@@ -342,28 +329,17 @@ class SourceDiscoverer:
                 )
                 return candidate_url
 
-        if not settings.firecrawl_api_key:
+        provider = get_active_provider()
+        if not provider.is_configured():
             return None
 
-        try:
-            from firecrawl import FirecrawlApp
-
-            app = FirecrawlApp(api_key=settings.firecrawl_api_key)
-            search_query = f"site:{domain} {mpn} spec sheet"
-            firecrawl_rate_limiter.acquire()
-            result = app.search(search_query, limit=3)
-            candidates = (result.web or []) if result else []
-            for candidate in candidates:
-                found_url = getattr(candidate, "url", None)
-                if found_url and domain in found_url and self._url_is_live(found_url):
-                    logger.info(f"[L4 Discovery] Firecrawl discovered official URL: {found_url}")
-                    self.profiles.record_url_pattern(canonical, domain, found_url, mpn)
-                    return found_url
-        except Exception as e:
-            if is_rate_limit_error(e):
-                logger.warning(f"[L4 Discovery] Firecrawl rate-limited during URL search for '{mpn}': {e}")
-            else:
-                logger.debug(f"[L4 Discovery] Firecrawl search failed for '{mpn}': {e}")
+        search_query = f"site:{domain} {mpn} spec sheet"
+        for result in provider.search_web(search_query, limit=3):
+            found_url = result.url
+            if found_url and domain in found_url and self._url_is_live(found_url):
+                logger.info(f"[L4 Discovery] Search provider discovered official URL: {found_url}")
+                self.profiles.record_url_pattern(canonical, domain, found_url, mpn)
+                return found_url
 
         logger.debug(f"[L4 Discovery] No verified URL discovered for '{mpn}' on '{domain}'. Abstaining.")
         return None
