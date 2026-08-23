@@ -82,3 +82,25 @@ def test_fallback_record_survives_null_mpn():
 
     assert len(results) == 1
     assert results[0].mpn == "UNKNOWN_MPN"
+
+
+def test_progress_callback_failure_does_not_discard_completed_results():
+    """A raising progress_callback must not lose already-collected results: before
+    this guard, an exception escaping the progress_callback call would propagate out
+    of run_batch_parallel entirely, discarding every row processed so far - the same
+    "one bad thing kills the whole batch" failure mode the per-row fallback exists to
+    prevent, just triggered from the callback instead of process_fn."""
+
+    def on_progress(done, total):
+        if done == 3:
+            raise RuntimeError("simulated progress_callback failure")
+
+    raw_records = [ProductRecord(row_id=str(i), MPN=f"MPN-{i}", Manufacturer="Real MFR") for i in range(5)]
+
+    runner = ConcurrentBatchRunner(max_workers=1)
+    results = runner.run_batch_parallel(
+        raw_records=raw_records, process_fn=dummy_process_fn, progress_callback=on_progress
+    )
+
+    assert len(results) == 5
+    assert {r.row_id for r in results} == {"0", "1", "2", "3", "4"}

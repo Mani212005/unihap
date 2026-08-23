@@ -161,12 +161,27 @@ class ProductStore:
             try:
                 result = self.pipeline.run_records(raw_records, progress_callback=_on_progress)
             except Exception as e:
-                logger.error(f"[ProductStore] Background pipeline run failed: {e}")
+                # `run_records` -> `ConcurrentBatchRunner.run_batch_parallel` already
+                # contains a per-row failure inside a fallback record rather than
+                # raising, so a failure reaching here is a batch-level error (not
+                # attributable to one row) - the completed/total progress counters are
+                # the only "where did it get to" context available, so include them
+                # rather than requiring a future debugger to correlate log timing
+                # against a separately-observed progress counter by hand.
+                with self._lock:
+                    completed = self.processing_completed
+                    total = self.processing_total
+                logger.error(
+                    f"[ProductStore] Background pipeline run failed after {completed}/{total} "
+                    f"records (catalog: '{self.catalog_file}'): {e}"
+                )
                 with self._lock:
                     if self._generation == generation:
                         self.is_processing = False
                         self.processing_failed = True
-                        self.processing_error = str(e)
+                        self.processing_error = (
+                            f"Failed after {completed}/{total} records (catalog: '{self.catalog_file}'): {e}"
+                        )
                         self._idle_event.set()
                 return
 
