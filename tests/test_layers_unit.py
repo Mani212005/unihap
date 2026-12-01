@@ -289,6 +289,7 @@ def test_layer_4_company_profile_url_pattern_extraction_and_guessing():
         "https://www.kohler.com/product/K-999-XY",
     ]
     assert build_url_from_pattern("kohler.com", None, "K-999-XY") == []
+    assert build_url_from_pattern("kohler.com", "/product/{mpn}", None) == []
 
 
 def test_layer_4_second_row_same_or_aliased_manufacturer_skips_domain_discovery(monkeypatch):
@@ -350,7 +351,7 @@ def test_layer_4_find_product_url_uses_learned_pattern_for_new_product(monkeypat
     )
 
     live_urls = {"https://www.kohler.com/product/K-777-ZZ"}
-    monkeypatch.setattr(discoverer, "_url_is_live", lambda url: url in live_urls)
+    monkeypatch.setattr(discoverer, "_url_is_live", lambda url, **kwargs: url in live_urls)
 
     assert discoverer.find_product_url("Kohler", "K-777-ZZ") == "https://www.kohler.com/product/K-777-ZZ"
 
@@ -368,7 +369,7 @@ def test_layer_4_find_product_url_falls_back_when_pattern_guess_not_live(monkeyp
     discoverer.profiles.record_url_pattern(
         "Kohler", "kohler.com", "https://www.kohler.com/product/K-596-CP/kitchen-sink-faucet", "K-596-CP"
     )
-    monkeypatch.setattr(discoverer, "_url_is_live", lambda url: False)
+    monkeypatch.setattr(discoverer, "_url_is_live", lambda url, **kwargs: False)
 
     assert discoverer.find_product_url("Kohler", "K-999-XY") is None
 

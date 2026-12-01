@@ -33,14 +33,18 @@ OUTPUT:
 """
 
 import json
+import tempfile
 import threading
 import urllib.parse
+from contextlib import suppress
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from unihap.core.logging import logger
+
+_CACHE_SCHEMA_VERSION = 1
 
 
 def _now_iso() -> str:
@@ -54,7 +58,7 @@ class CompanyProfile:
     canonical_name: str
     domain: Optional[str] = None
     aliases: List[str] = field(default_factory=list)
-    verification_method: Optional[str] = None  # "trusted_table" | "wikidata" | "firecrawl_search"
+    verification_method: Optional[str] = None  # "trusted_table", "wikidata", "search:<provider>", or "legacy_cache"
     verified_at: Optional[str] = None
     url_pattern: Optional[str] = None
     url_pattern_verified_at: Optional[str] = None
@@ -77,7 +81,7 @@ class CompanyProfile:
         )
 
 
-def extract_url_pattern(domain: str, product_url: str, mpn: str) -> Optional[str]:
+def extract_url_pattern(domain: str, product_url: str, mpn: Optional[str]) -> Optional[str]:
     """Infers a path template from one verified product URL.
 
     E.g. domain="kohler.com", product_url="https://www.kohler.com/product/K-596-CP/
@@ -107,11 +111,11 @@ def extract_url_pattern(domain: str, product_url: str, mpn: str) -> Optional[str
     return None
 
 
-def build_url_from_pattern(domain: str, pattern: str, mpn: str) -> List[str]:
+def build_url_from_pattern(domain: str, pattern: Optional[str], mpn: Optional[str]) -> List[str]:
     """Fills a stored template with a new MPN. Returns candidate URLs (bare and
     www-prefixed, since the pattern doesn't record which one the original
     successful fetch used) for the caller to verify live - never to trust as-is."""
-    if not pattern or "{mpn}" not in pattern:
+    if not mpn or not pattern or "{mpn}" not in pattern:
         return []
     quoted_mpn = urllib.parse.quote(mpn, safe="")
     path = pattern.replace("{mpn}", quoted_mpn)
@@ -126,9 +130,10 @@ class CompanyProfileStore:
 
     Seeded from a hardcoded trusted domain table and a small list of known
     name-variant aliases (both supplied by the caller), then overlaid with
-    whatever has been verified and persisted to `cache_file` on disk. This is
-    the single place manufacturer domain/URL-pattern state lives - callers
-    must not keep a second dict tracking the same data.
+    the profiles persisted to `cache_file`. The JSON file stores its
+    `schema_version` and a `profiles` mapping keyed by canonical name.
+    Unversioned profile files still load, with any missing entries imported
+    from the old `manufacturer_domains.json` on the first upgrade.
 
     `SourceDiscoverer` is shared across every worker thread in a
     `ConcurrentBatchRunner` batch (16 by default) processing different rows
@@ -149,10 +154,11 @@ class CompanyProfileStore:
             self._profiles[name] = CompanyProfile(
                 canonical_name=name, domain=domain, verification_method="trusted_table"
             )
+        is_versioned = self._load()
         for alias, canonical in name_aliases.items():
             self._register_alias(canonical, alias)
-
-        self._load()
+        if not is_versioned:
+            self._migrate_legacy_domains()
 
     def _register_alias(self, canonical: str, alias: str) -> None:
         if alias == canonical:
@@ -162,32 +168,80 @@ class CompanyProfileStore:
             profile.aliases.append(alias)
         self._alias_index[alias.lower()] = canonical
 
-    def _load(self) -> None:
-        """Overlays any previously-persisted profiles on top of the trusted-table
-        seed. A persisted profile for a trusted-table name replaces the seed
-        entirely (disk state reflects the latest verification), while entries
-        that only exist in the seed are left untouched."""
-        if not self.cache_file.exists():
-            return
+    @staticmethod
+    def _read_cache(path: Path) -> Optional[dict]:
         try:
-            with open(self.cache_file, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-            for name, data in raw.items():
+            with path.open(encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+            logger.warning(f"[L4 Discovery] Expected a JSON object in {path.name}")
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            logger.warning(f"[L4 Discovery] Failed to load {path.name}: {e}")
+        return None
+
+    def _load(self) -> bool:
+        """Overlays any previously-persisted profiles on top of the trusted-table
+        seed. Returns whether the file already uses the versioned schema."""
+        raw = self._read_cache(self.cache_file)
+        if raw is None:
+            return False
+        is_versioned = raw.get("schema_version") == _CACHE_SCHEMA_VERSION
+        profiles = raw.get("profiles") if is_versioned else raw
+        if not isinstance(profiles, dict):
+            return False
+        for name, data in profiles.items():
+            try:
                 profile = CompanyProfile.from_dict(data)
-                self._profiles[name] = profile
-                for alias in profile.aliases:
+            except (AttributeError, KeyError, TypeError) as e:
+                logger.warning(f"[L4 Discovery] Skipping invalid company profile for '{name}': {e}")
+                continue
+            self._profiles[name] = profile
+            for alias in profile.aliases:
+                if isinstance(alias, str):
                     self._alias_index[alias.lower()] = name
-        except Exception as e:
-            logger.warning(f"[L4 Discovery] Failed to load company profile cache: {e}")
+        return is_versioned
+
+    def _migrate_legacy_domains(self) -> None:
+        legacy_file = self.cache_file.with_name("manufacturer_domains.json")
+        legacy_domains = self._read_cache(legacy_file)
+        if legacy_domains is None:
+            return
+        for name, domain in legacy_domains.items():
+            canonical = self.resolve_name(name)
+            if canonical in self._profiles or not name.strip() or not isinstance(domain, str) or not domain.strip():
+                continue
+            self._profiles[canonical] = CompanyProfile(
+                canonical_name=canonical, domain=domain, verification_method="legacy_cache"
+            )
+        self.save()
 
     def save(self) -> None:
         with self._lock:
-            self.cache_file.parent.mkdir(parents=True, exist_ok=True)
+            temp_path = None
             try:
-                with open(self.cache_file, "w", encoding="utf-8") as f:
-                    json.dump({name: p.to_dict() for name, p in self._profiles.items()}, f, indent=2)
-            except Exception as e:
+                self.cache_file.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", dir=self.cache_file.parent, delete=False
+                ) as f:
+                    temp_path = Path(f.name)
+                    json.dump(
+                        {
+                            "schema_version": _CACHE_SCHEMA_VERSION,
+                            "profiles": {name: profile.to_dict() for name, profile in self._profiles.items()},
+                        },
+                        f,
+                        indent=2,
+                    )
+                temp_path.replace(self.cache_file)
+            except OSError as e:
                 logger.warning(f"[L4 Discovery] Failed to save company profile cache: {e}")
+            finally:
+                if temp_path is not None:
+                    with suppress(OSError):
+                        temp_path.unlink()
 
     def resolve_name(self, name: str) -> str:
         """Maps a manufacturer name or known alias to its canonical profile key.
@@ -220,6 +274,10 @@ class CompanyProfileStore:
             if profile is None:
                 profile = CompanyProfile(canonical_name=canonical)
                 self._profiles[canonical] = profile
+            if profile.domain != domain:
+                profile.url_pattern = None
+                profile.url_pattern_verified_at = None
+                profile.url_pattern_sample_mpn = None
             profile.domain = domain
             profile.verification_method = method
             profile.verified_at = _now_iso()
@@ -236,7 +294,7 @@ class CompanyProfileStore:
                 for alias in profile.aliases:
                     self._alias_index.pop(alias.lower(), None)
 
-    def record_url_pattern(self, name: str, domain: str, product_url: str, mpn: str) -> None:
+    def record_url_pattern(self, name: str, domain: str, product_url: str, mpn: Optional[str]) -> None:
         """Best-effort: infers and stores a reusable URL template from one
         successful, already-verified product URL. Silently no-ops if no pattern
         can be inferred (e.g. the MPN doesn't appear anywhere in the URL path)."""
@@ -246,15 +304,14 @@ class CompanyProfileStore:
         with self._lock:
             canonical = self.resolve_name(name)
             profile = self._profiles.get(canonical)
-            if profile is None:
-                profile = CompanyProfile(canonical_name=canonical, domain=domain)
-                self._profiles[canonical] = profile
+            if profile is None or profile.domain != domain:
+                return
             profile.url_pattern = pattern
             profile.url_pattern_verified_at = _now_iso()
             profile.url_pattern_sample_mpn = mpn
             self.save()
 
-    def guess_product_url(self, name: str, mpn: str) -> List[str]:
+    def guess_product_url(self, name: str, mpn: Optional[str]) -> List[str]:
         """Candidate URLs built from a learned pattern, for the caller to verify
         live before trusting - an unverified guess is never returned as-is."""
         with self._lock:
