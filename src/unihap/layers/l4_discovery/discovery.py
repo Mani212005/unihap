@@ -165,15 +165,18 @@ class SourceDiscoverer:
             trusted_domains=KNOWN_MANUFACTURER_DOMAINS,
             name_aliases=MANUFACTURER_NAME_ALIASES,
         )
-        self._mem_resolution_cache: Dict[str, Optional[str]] = {}
+        self._unresolved_manufacturers: set[str] = set()
 
     @staticmethod
     def _is_blocklisted(url_or_domain: str) -> bool:
         lowered = url_or_domain.lower()
         return any(blocked in lowered for blocked in BLOCKLISTED_DOMAINS)
 
-    def _url_is_live(self, url: str, timeout: float = 6.0) -> bool:
+    def _url_is_live(self, url: str, timeout: float = 6.0, *, expected_mpn: Optional[str] = None) -> bool:
         """Confirms a URL actually resolves and serves a successful response.
+
+        A learned product URL that redirects must land on a manufacturer
+        page with the requested MPN in its path.
 
         Mirrors scraper.py's SSL-verify-then-retry-without-verify fallback: a candidate
         that fails only on certificate verification gets one retry with verification
@@ -198,7 +201,16 @@ class SourceDiscoverer:
                     resp = client.head(url)
                     if resp.status_code >= 400:
                         resp = client.get(url)
-                    return resp.status_code < 400
+                    if expected_mpn is None:
+                        return resp.status_code < 400
+                    if not resp.is_success or not resp.history:
+                        return resp.is_success
+                    # An inferred URL can appear live when it redirects to a
+                    # homepage, another product, or a different site.
+                    domain = httpx.URL(url).host.removeprefix("www.")
+                    host = resp.url.host
+                    official_host = host == domain or host.endswith(f".{domain}")
+                    return official_host and expected_mpn.lower() in resp.url.path.lower()
             except Exception as e:
                 err_str = str(e)
                 if "hostname mismatch" in err_str.lower():
@@ -282,17 +294,15 @@ class SourceDiscoverer:
 
         canonical = self.profiles.resolve_name(manufacturer)
 
-        if canonical in self._mem_resolution_cache:
-            return self._mem_resolution_cache[canonical]
-
         cached_domain = self.profiles.get_domain(canonical)
         if cached_domain:
             if self._validate_dns_resolution(cached_domain):
-                self._mem_resolution_cache[canonical] = cached_domain
                 return cached_domain
-            else:
-                logger.warning(f"[L4 Discovery] Evicting DNS-failing cached domain for '{canonical}': {cached_domain}")
-                self.profiles.remove(canonical)
+            logger.warning(f"[L4 Discovery] Evicting DNS-failing cached domain for '{canonical}': {cached_domain}")
+            self.profiles.remove(canonical)
+
+        if canonical in self._unresolved_manufacturers:
+            return None
 
         domain = self._resolve_via_wikidata(canonical)
         method = "wikidata"
@@ -300,14 +310,13 @@ class SourceDiscoverer:
             domain = self._resolve_via_search_provider(canonical)
             method = f"search:{settings.scrape_provider}"
         if not domain or not self._validate_dns_resolution(domain) or not self._domain_is_live(domain):
-            self._mem_resolution_cache[canonical] = None
+            self._unresolved_manufacturers.add(canonical)
             return None
 
-        self._mem_resolution_cache[canonical] = domain
         self.profiles.set_domain(canonical, domain, method)
         return domain
 
-    def find_product_url(self, manufacturer: str, mpn: str) -> Optional[str]:
+    def find_product_url(self, manufacturer: str, mpn: Optional[str]) -> Optional[str]:
         """
         Discovers an official product URL - first by trying this company's learned
         URL pattern (if one exists), falling back to a live Firecrawl search scoped
@@ -323,7 +332,7 @@ class SourceDiscoverer:
 
         canonical = self.profiles.resolve_name(manufacturer)
         for candidate_url in self.profiles.guess_product_url(canonical, mpn):
-            if self._url_is_live(candidate_url):
+            if self._url_is_live(candidate_url, expected_mpn=mpn):
                 logger.info(
                     f"[L4 Discovery] Learned URL pattern for '{canonical}' verified live for '{mpn}': {candidate_url}"
                 )
