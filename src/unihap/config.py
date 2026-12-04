@@ -94,9 +94,5 @@ class Settings(BaseSettings):
     # Local Models
     embedding_model_name: str = "all-MiniLM-L6-v2"
 
-    # Confidence Thresholds
-    confidence_auto_approve: float = Field(default=0.90, alias="CONFIDENCE_THRESHOLD_AUTO_APPROVE")
-    confidence_needs_review: float = Field(default=0.70, alias="CONFIDENCE_THRESHOLD_NEEDS_REVIEW")
-
 
 settings = Settings()

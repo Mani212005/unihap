@@ -42,6 +42,7 @@ from rich.table import Table
 
 from unihap.config import settings
 from unihap.core.logging import console
+from unihap.layers.l9_validation.validator import QualityValidator
 from unihap.pipeline import UniHAPPipeline
 
 app = typer.Typer(
@@ -479,6 +480,7 @@ def ui():
 @app.command()
 def info():
     """Display active pipeline architecture, LLM cascade, and configurations."""
+    validator = QualityValidator()
     console.print(
         Panel(
             f"[bold]UniHAP Pipeline Configuration[/bold]\n\n"
@@ -488,8 +490,8 @@ def info():
             f"• [cyan]Groq Fallbacks:[/cyan] {', '.join(settings.groq_fallback_models)}\n"
             f"• [cyan]Local LLM Tier:[/cyan] {settings.ollama_model} ({settings.ollama_base_url})\n"
             f"• [cyan]Embeddings:[/cyan] {settings.embedding_model_name}\n"
-            f"• [cyan]Auto-Approve Threshold:[/cyan] {settings.confidence_auto_approve * 100}%\n"
-            f"• [cyan]Review Threshold:[/cyan] {settings.confidence_needs_review * 100}%",
+            f"• [cyan]Auto-Approve Threshold:[/cyan] {validator.auto_thresh * 100:.0f}%\n"
+            f"• [cyan]Review Threshold:[/cyan] {validator.review_thresh * 100:.0f}%",
             title="UniHAP System Info",
             border_style="blue",
         )

@@ -10,31 +10,7 @@ PURPOSE:
 ==============================================================================
 """
 
-from pathlib import Path
-
 import pytest
-from fastapi.testclient import TestClient
-
-from unihap.api.app import create_app
-from unihap.layers.l10_hitl.curation_store import CurationStore
-from unihap.pipeline import UniHAPPipeline
-
-SAMPLE_CATALOG = Path(__file__).parent.parent / "data" / "raw" / "sample_catalog.csv"
-
-
-@pytest.fixture
-def pipeline(tmp_path):
-    pl = UniHAPPipeline()
-    # Isolate active-learning persistence from the repo's real data/curated_feedback.jsonl
-    pl.curation_store = CurationStore(store_path=tmp_path / "curated_feedback.jsonl")
-    return pl
-
-
-@pytest.fixture
-def client(pipeline):
-    app = create_app(catalog_file=SAMPLE_CATALOG, pipeline=pipeline)
-    return TestClient(app)
-
 
 # --- GET /api/v1/products -----------------------------------------------------------
 
