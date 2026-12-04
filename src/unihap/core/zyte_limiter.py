@@ -24,7 +24,7 @@ from unihap.core.firecrawl_limiter import TokenBucketRateLimiter
 # time, which for a slow browser-rendered fetch (our `browserHtml` calls typically
 # take several seconds) works out to well under 3000/min in practice. Since this
 # integration has never been run against a live Zyte account (no key provisioned
-# yet - see CLAUDE.md), default to a conservative 20 requests/minute rather than
+# yet), default to a conservative 20 requests/minute rather than
 # the documented ceiling, matching the spirit of `firecrawl_rate_limit_per_minute`
 # defaulting to a safety margin below Firecrawl's measured ceiling rather than the
 # theoretical max. Reconfirm against real traffic once a Zyte key exists.

@@ -1,4 +1,4 @@
-"""Executable replacements for sharp-edge notes that used to live as prose in AGENTS.md.
+"""Executable replacements for sharp-edge notes that used to live as prose in the root agent instructions.
 
 Each test pins one claim so it can be enforced by CI instead of remembered by a reader.
 """
@@ -87,3 +87,19 @@ def test_uv_is_the_only_package_manager():
     for name in ("requirements.txt", "requirements-dev.txt", "poetry.lock", "Pipfile", "Pipfile.lock"):
         assert not (REPO_ROOT / name).exists(), f"{name} found; this project uses uv (pyproject.toml + uv.lock)"
     assert (REPO_ROOT / "uv.lock").exists()
+
+
+def test_root_agent_instructions_stay_minimal():
+    """The ablation (agent-text audit) showed extra instruction prose did not earn its context; guard against regrowth.
+
+    Add a lint or test for a new rule instead of growing these files.
+    """
+    agents = REPO_ROOT / "AGENTS.md"
+    assert agents.stat().st_size <= 1024
+    claude = REPO_ROOT / "CLAUDE.md"
+    assert claude.is_symlink() and claude.resolve() == agents.resolve()
+    for extra in ("GEMINI.md", ".cursor", ".agents", "DESIGN.md", "FUTURE_ENHANCEMENTS.md"):
+        assert not (REPO_ROOT / extra).exists(), f"{extra}: extra agent-facing text is not allowed"
+    assert not list((REPO_ROOT / "docs").glob("*.md")) or [p.name for p in (REPO_ROOT / "docs").glob("*.md")] == [
+        "CHANGELOG.md"
+    ]

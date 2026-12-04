@@ -183,14 +183,7 @@ The pipeline evaluates itself against a 200-row benchmark:
 
 ## Documentation
 
-Architectural, operational, and team collaboration docs live in [`docs/`](docs/):
-
-- [Team & Contribution Rules](docs/rules.md) - architectural invariants, zero-hallucination rules, git workflow, coding standards.
-- [Operational & Developer Workflow](docs/WORKFLOW.md) - sequence diagrams, operator guides, HITL curation flow, runbooks.
 - [Changelog](docs/CHANGELOG.md) - release notes and version history.
-- [Full Technical Specification](docs/spec.md) - 12-layer spec, cost models, prior art.
-- [Architecture Guide](docs/architecture.md) - LLM cascade, controlled LOV graph schema, confidence gating.
-- [Tech Stack & Requirements](docs/tech_stack.md) - runtime packages and dependencies.
 
 ## License
 
