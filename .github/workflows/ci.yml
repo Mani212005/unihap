@@ -19,7 +19,9 @@ jobs:
       - run: uv run pytest -q -m "not real_network and not scalability"
       - name: Conventional Commit subjects
         if: github.event_name == 'pull_request'
-        run: python3 scripts/check_commit_subjects.py "origin/${{ github.base_ref }}..HEAD"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_commit_subjects.py "origin/${BASE_REF}..HEAD"
 
   frontend:
     runs-on: ubuntu-latest
