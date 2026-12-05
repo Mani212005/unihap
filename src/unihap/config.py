@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     unihap_api_url: str = Field(default="http://localhost:8000", alias="UNIHAP_API_URL")
 
     firecrawl_api_key: str | None = Field(default=None, alias="FIRECRAWL_API_KEY")
-    # Live-measured account ceiling was 11 req/min at last check (see CLAUDE.md); kept a
+    # Live-measured account ceiling was 11 req/min at last check; reconfirm live before changing the default; kept a
     # notch below that as a safety margin rather than pinned exactly to the ceiling, since
     # multiple pipeline workers/processes can draw on the same account concurrently.
     firecrawl_rate_limit_per_minute: float = Field(default=10, alias="FIRECRAWL_RATE_LIMIT_PER_MINUTE")
@@ -93,10 +93,6 @@ class Settings(BaseSettings):
 
     # Local Models
     embedding_model_name: str = "all-MiniLM-L6-v2"
-
-    # Confidence Thresholds
-    confidence_auto_approve: float = Field(default=0.90, alias="CONFIDENCE_THRESHOLD_AUTO_APPROVE")
-    confidence_needs_review: float = Field(default=0.70, alias="CONFIDENCE_THRESHOLD_NEEDS_REVIEW")
 
 
 settings = Settings()

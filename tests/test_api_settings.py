@@ -17,9 +17,7 @@ def test_get_config_reports_real_operative_values(client):
     assert r.status_code == 200
     body = r.json()
 
-    # These must match QualityValidator's actual hardcoded defaults (0.85 / 0.55) - not
-    # the disconnected `settings.confidence_auto_approve` (0.90) / `confidence_needs_review`
-    # (0.70) fields, which nothing in the pipeline reads.
+    # These must match QualityValidator's actual hardcoded defaults (0.85 / 0.55).
     assert body["auto_approve_threshold_pct"] == 85.0
     assert body["needs_review_threshold_pct"] == 55.0
     assert body["extraction_temperature"] == 0.0

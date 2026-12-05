@@ -274,9 +274,8 @@ class SystemConfigResponse(BaseModel):
     local widget state that is never wired back into `QualityValidator`, `settings`, or
     the Groq call sites (`temperature=0.0` and `response_format={"type":"json_object"}`
     are hardcoded at both Groq call sites) - so this reports the values that actually
-    gate pipeline behavior, not the dead `settings.confidence_auto_approve`/
-    `confidence_needs_review` fields, and marks them non-configurable rather than
-    exposing editable controls that would silently do nothing.
+    gate pipeline behavior and marks them non-configurable rather than exposing
+    editable controls that would silently do nothing.
     """
 
     auto_approve_threshold_pct: float
