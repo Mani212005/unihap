@@ -8,7 +8,19 @@ import re
 import subprocess
 import sys
 
-TYPES = ("feat", "fix", "docs", "test", "refactor", "perf", "style", "chore", "ci", "build")
+TYPES = (
+    "feat",
+    "fix",
+    "docs",
+    "test",
+    "refactor",
+    "perf",
+    "style",
+    "chore",
+    "ci",
+    "build",
+    "no-mistakes",
+)
 PATTERN = re.compile(rf"^(?:{'|'.join(TYPES)})(?:\([^)\s]+\))?!?: \S")
 
 

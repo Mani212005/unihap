@@ -20,6 +20,8 @@ SPEC.loader.exec_module(module)
         "docs!: drop section",
         "test(api): cover cors",
         "Merge pull request #1",
+        "no-mistakes(review): remove source-grep modal test",
+        "no-mistakes(ci): allow pipeline fix commits",
     ],
 )
 def test_accepts_conventional_subjects(subject):
