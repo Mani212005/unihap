@@ -4,8 +4,8 @@ FILE: src/unihap/layers/l1_entity_res/entity_resolution.py
 MODULE: Layer 1 — Entity Resolution & Brand Normalization
 PURPOSE:
     Fuzzy-matches and normalizes raw, noisy supplier manufacturer and brand
-    strings against a canonical 27,000+ brand dictionary using rapidfuzz WRatio
-    and semantic embeddings. Strips internal distributor codes and vendor IDs.
+    strings against a canonical 27,000+ brand dictionary using rapidfuzz WRatio.
+    Strips internal distributor codes and vendor IDs.
     Cross-checks product descriptions and MPN prefixes when supplier name is a
     distributor cooperative (e.g. 'Appliance Dealers Cooperative', 'Jam Industrial Supply').
 

@@ -6,7 +6,7 @@ PURPOSE:
     Classifies unstructured product descriptions into a 3-tier Classpath
     (Department > Class > Fine Category). Implements a cost-efficient cascade:
     - Stage A: Deterministic keyword matching against controlled vocabulary (free, instant).
-    - Stage B: Local embedding cosine similarity using sentence-transformers (free).
+    - Stage B: Hardcoded keyword heuristics for broader semantic cues (free, no model).
     - Stage C: LLM tie-break on ambiguous rows (Groq LLaMA-3.3-70B / local Gemma 3 4B).
 
 CLASSES:
@@ -14,7 +14,7 @@ CLASSES:
 
 FUNCTIONS / METHODS:
     - ProductClassifier.classify(description: Optional[str], raw_attrs: Optional[Dict] = None) -> Classpath:
-        Evaluates input text against Stage A keywords, Stage B embeddings, and Stage C Groq LLM.
+        Evaluates input text against Stage A keywords, Stage B keyword heuristics, and Stage C Groq LLM.
 
 INPUT:
     - Product description string and optional raw supplier attributes
