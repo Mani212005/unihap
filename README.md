@@ -37,8 +37,8 @@ flowchart TD
 | # | Layer | Core Function | Tooling & Implementation | Cost Tier |
 |---|---|---|---|---|
 | **0** | **Ingest / Normalize** | Clean messy XLSX/CSV, resolve merged cells & multi-row headers, strip placeholders (`-- Unbranded --` etc.) | `pandas`, `openpyxl` | Free |
-| **1** | **Entity Resolution** | Fuzzy-match `Part_Manuf`/brand against canonical dictionary (27k list) | `rapidfuzz`, `sentence-transformers` | Free (Local) |
-| **2** | **Classification** | 3-stage funnel: (a) LOV keywords, (b) Cosine embeddings, (c) LLM tie-break on ambiguous rows | `sentence-transformers` + Groq API | Mostly Free |
+| **1** | **Entity Resolution** | Fuzzy-match `Part_Manuf`/brand against canonical dictionary (27k list) | `rapidfuzz` | Free (Local) |
+| **2** | **Classification** | 3-stage funnel: (a) LOV keywords, (b) Cosine embeddings, (c) LLM tie-break on ambiguous rows | Groq API | Mostly Free |
 | **3** | **Knowledge Graph** | Classpath -> Attribute -> AllowedValue -> UOM schema; many-to-one synonym edges | `NetworkX` / `Neo4j` | Free |
 | **4** | **Source Discovery** | Resolve official root domain (Wikidata) & discover spec URL (Firecrawl search/map) | Wikidata API + `firecrawl-py` | Low |
 | **5** | **Document Intelligence** | Fetch official page -> clean Markdown/tables; VLM pass for scanned drawings/nameplates | `Crawl4AI` + Multimodal VLM | Free (+compute) |
@@ -109,7 +109,7 @@ flowchart LR
 
 - **Runtime**: Python 3.11+ managed with `uv`
 - **Data ingestion**: `pandas`, `openpyxl`
-- **Matching and embeddings**: `rapidfuzz`, `sentence-transformers` (`all-MiniLM-L6-v2`)
+- **Matching**: `rapidfuzz`
 - **LLM tier (cascade)**:
   1. Local tier: `Ollama` + `Gemma 3 4B` (short-prompt, low-ambiguity, zero-cost, private)
   2. Cloud tier: `Groq API` (`llama-3.3-70b-versatile`) for structured JSON-schema attribute extraction and tie-breaks
