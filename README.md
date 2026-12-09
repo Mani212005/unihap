@@ -38,7 +38,7 @@ flowchart TD
 |---|---|---|---|---|
 | **0** | **Ingest / Normalize** | Clean messy XLSX/CSV, resolve merged cells & multi-row headers, strip placeholders (`-- Unbranded --` etc.) | `pandas`, `openpyxl` | Free |
 | **1** | **Entity Resolution** | Fuzzy-match `Part_Manuf`/brand against canonical dictionary (27k list) | `rapidfuzz` | Free (Local) |
-| **2** | **Classification** | 3-stage funnel: (a) LOV keywords, (b) Cosine embeddings, (c) LLM tie-break on ambiguous rows | Groq API | Mostly Free |
+| **2** | **Classification** | 3-stage funnel: (a) LOV keywords, (b) keyword heuristics, (c) LLM tie-break on ambiguous rows | Groq API | Mostly Free |
 | **3** | **Knowledge Graph** | Classpath -> Attribute -> AllowedValue -> UOM schema; many-to-one synonym edges | `NetworkX` / `Neo4j` | Free |
 | **4** | **Source Discovery** | Resolve official root domain (Wikidata) & discover spec URL (Firecrawl search/map) | Wikidata API + `firecrawl-py` | Low |
 | **5** | **Document Intelligence** | Fetch official page -> clean Markdown/tables; VLM pass for scanned drawings/nameplates | `Crawl4AI` + Multimodal VLM | Free (+compute) |
