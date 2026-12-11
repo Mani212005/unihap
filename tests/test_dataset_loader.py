@@ -10,9 +10,12 @@ PURPOSE:
 import csv
 from pathlib import Path
 
+import pytest
+
 from unihap.core.dataset_loader import RealWorldDatasetLoader
 
 
+@pytest.mark.allow_network
 def test_dataset_loader_download_and_standardize(tmp_path: Path):
     target_csv = tmp_path / "real_world_subset.csv"
     out_file = RealWorldDatasetLoader.download_open_dataset(
@@ -34,6 +37,7 @@ def test_dataset_loader_download_and_standardize(tmp_path: Path):
         assert "Description" in header
 
 
+@pytest.mark.allow_network
 def test_dataset_loader_does_not_fabricate_manufacturer_or_mpn(tmp_path: Path):
     """Regression test for report.md P1-E: this loader previously synthesized a fake
     "<brand guess> Corp" Manufacturer and a sequential fake MPN for every row and passed

@@ -87,4 +87,5 @@ asyncio_mode = "auto"
 markers = [
     "scalability: high-volume throughput/stability benchmarks (slow; excluded by default CI runs if desired)",
     "real_network: exercises real HTTP scraping (L5) instead of the default test stub; slower and depends on network reachability",
+    "allow_network: opts out of the default offline test guard (tests/conftest.py) but still runs in the default CI selection",
 ]
