@@ -20,6 +20,7 @@ PURPOSE:
 ==============================================================================
 """
 
+import socket
 from pathlib import Path
 
 import pytest
@@ -80,6 +81,32 @@ def _stub_l5_scraper(request, monkeypatch):
         return _STUB_SPEC_MARKDOWN
 
     monkeypatch.setattr(DocumentScraper, "scrape_page_to_markdown", _fake_scrape)
+    yield
+
+
+def _offline_connect_blocked(*_args, **_kwargs):
+    raise OSError("outbound network is blocked in the default test run (use @pytest.mark.real_network or allow_network)")
+
+
+@pytest.fixture(autouse=True)
+def _offline_network_guard(request, monkeypatch):
+    """Keeps the default test run offline and deterministic, like `_stub_l5_scraper`.
+
+    L4 discovery otherwise does a real DNS lookup per trusted manufacturer domain and a
+    live Wikidata round trip per unknown manufacturer, repeated for every fresh pipeline
+    a test builds - most of the suite's wall time and a source of network-dependent
+    flakiness. DNS resolves to a fixed TEST-NET-3 address, and every outbound socket
+    connection fails immediately (the L4 callers already treat that as "not resolvable"),
+    so no assertion depends on the live network. Tests that genuinely need the network
+    opt out with `@pytest.mark.real_network` (excluded from the default CI run) or
+    `@pytest.mark.allow_network` (still run by default CI)."""
+    if request.node.get_closest_marker("real_network") or request.node.get_closest_marker("allow_network"):
+        yield
+        return
+
+    monkeypatch.setattr(socket, "gethostbyname", lambda _host: "203.0.113.1")
+    monkeypatch.setattr(socket, "create_connection", _offline_connect_blocked)
+    monkeypatch.setattr(socket.socket, "connect", _offline_connect_blocked)
     yield
 
 
