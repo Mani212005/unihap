@@ -85,7 +85,9 @@ def _stub_l5_scraper(request, monkeypatch):
 
 
 def _offline_connect_blocked(*_args, **_kwargs):
-    raise OSError("outbound network is blocked in the default test run (use @pytest.mark.real_network or allow_network)")
+    raise OSError(
+        "outbound network is blocked in the default test run (use @pytest.mark.real_network or allow_network)"
+    )
 
 
 @pytest.fixture(autouse=True)
